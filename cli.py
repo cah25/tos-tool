@@ -455,6 +455,10 @@ def main():
         rounds = int(sys.argv[2]) if len(sys.argv) > 2 else 100
         uid = sys.argv[3] if len(sys.argv) > 3 else None
         floor_id = sys.argv[4] if len(sys.argv) > 4 else None
+        # Actions 傳進來的空字串要當成「沒指定」，否則 floorId="" → Invalid floor
+        if not floor_id or not str(floor_id).strip():
+            floor_id = None
+        uid = uid if (uid and str(uid).strip()) else None
         return cmd_farm(rounds, uid, floor_id)
     print(__doc__)
     return 1
