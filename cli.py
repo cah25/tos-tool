@@ -218,6 +218,10 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
             else:
                 fid, wv = str(floor_id), waves
             hu, hc = find_helper(fid, "v2/floor/complete")
+            # 空的卡資料（結尾 |||）伺服器不認，退回預設戰友
+            if not hc or hc.count("|") < 5 or hc.rstrip().endswith("|"):
+                hu, hc = hu or "0", core["DEFAULT_HELPER_CARD"]
+            _rec("helper uid=%s card=%s" % (hu, hc[:26]))
             p = dict(core["TPL_ENTER"])
             p.update({"floorId": fid, "team": get_team()[0], "teamId": get_team()[1],
                       "aa": get_aa(fid), "helperUid": hu, "clientHelperCard": hc})
@@ -226,7 +230,8 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
             if not m:
                 em = str(r.json().get("errorMessage", ""))
                 print("[%d] 進關失敗：%s" % (i, em[:50]), flush=True)
-                _rec("[%d] 進關失敗：%s" % (i, em[:60]))
+                _rec("[%d] 進關失敗：%s（floorId=%s team=%s/%s）" % (
+                    i, em[:60], fid, p.get("team"), p.get("teamId")))
                 if "Not enough stamina" in em:
                     # 吃魔法石回體（新號開箱後有 197 顆）
                     try:
@@ -362,6 +367,68 @@ def cmd_import(b64_or_path):
     return 0
 
 
+def cmd_probe(uid=None):
+    """環境探測：用同一帳號試多個關卡，判斷是不是 IP／環境問題。"""
+    accs = load_accounts()
+    acc = pick_account(accs, uid)
+    if not acc:
+        st = load_state()
+        st["lastError"] = "帳號庫是空的"
+        st["updatedAt"] = int(time.time())
+        save_state(st)
+        print("沒有帳號", flush=True)
+        return 1
+    core = import_core()
+    core["apply_account"](acc)
+    try:
+        core["relogin"]()
+    except Exception:
+        pass
+    apply_account = core["apply_account"]
+    api = core["api"]
+    get_aa = core["get_aa"]
+    get_team = core["get_team"]
+    find_helper = core["find_helper"]
+    apply_account(acc)
+
+    lines = []
+    # 基本連通
+    try:
+        t = api("/v2/user/login", {"type": "device", "deviceKey": core["DEVICE_KEY"],
+                                   "uniqueKey": acc.get("uniqueKey", "")}, "floor/complete").text
+        m = re.search(r'"diamond":"?(\\d+)', t)
+        lines.append("LOGIN_OK diamond=%s" % (m.group(1) if m else "?"))
+    except Exception as e:
+        lines.append("LOGIN_FAIL %s" % str(e)[:60])
+
+    for fid in ("7640", "13033", "7297", "12960"):
+        try:
+            hu, hc = find_helper(fid, "v2/floor/complete")
+            if not hc or hc.rstrip().endswith("|"):
+                hu, hc = hu or "0", core["DEFAULT_HELPER_CARD"]
+            p = dict(core["TPL_ENTER"])
+            p.update({"floorId": fid, "team": get_team()[0], "teamId": get_team()[1],
+                      "aa": get_aa(fid), "helperUid": hu, "clientHelperCard": hc})
+            r = api("/floor/enter", p, "v2/floor/complete")
+            j = r.json()
+            has = bool(re.search(r'"floorHash":"([a-f0-9]{32})"', r.text))
+            lines.append("%s respond=%s hash=%s %s" % (
+                fid, j.get("respond"), "Y" if has else "N",
+                str(j.get("errorMessage", ""))[:50]))
+        except Exception as e:
+            lines.append("%s EXC %s" % (fid, str(e)[:50]))
+        time.sleep(0.5)
+
+    st = load_state()
+    st["lastLog"] = lines
+    st["updatedAt"] = int(time.time())
+    save_state(st)
+    git_commit("環境探測")
+    for ln in lines:
+        print(ln, flush=True)
+    return 0
+
+
 def cmd_status():
     accs = load_accounts()
     print("帳號庫：%d 筆" % len(accs))
@@ -378,6 +445,8 @@ def main():
     cmd = sys.argv[1]
     if cmd == "open":
         return cmd_open(int(sys.argv[2]) if len(sys.argv) > 2 else 10)
+    if cmd == "probe":
+        return cmd_probe(sys.argv[2] if len(sys.argv) > 2 else None)
     if cmd == "status":
         return cmd_status()
     if cmd == "import":
