@@ -131,6 +131,19 @@
       <div style="font-size:14px;font-weight:700">刷關進度</div>
       <span class="tag" id="farm-mode">-</span>
     </div>
+    <div id="f-live" style="display:none;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:5px">
+        <span>本次進度</span><span id="f-prog-txt">0 / 0</span>
+      </div>
+      <div style="height:9px;background:var(--surface2);border-radius:5px;overflow:hidden">
+        <div id="f-bar" style="height:100%;width:0%;border-radius:5px;
+             background:linear-gradient(90deg,var(--accent),var(--accent2));
+             transition:width .5s"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:5px">
+        <span id="f-speed">-</span><span id="f-eta">-</span>
+      </div>
+    </div>
     <div class="row">
       <div class="stat"><div class="k">累計輪數</div><div class="v" id="f-rounds">-</div></div>
       <div class="stat"><div class="k">累計金幣</div><div class="v" id="f-coin">-</div></div>
@@ -145,6 +158,8 @@
     <div class="hint">
       每 6 小時會自動接力一次（cron）。進度每 50 輪回寫倉庫，中途停掉也不會丟。
     </div>
+    <div class="hint" id="farm-err"
+         style="display:none;color:#e65d7a;font-weight:600"></div>
     <div class="hint" id="farm-last"></div>
   </div>
 
@@ -520,12 +535,29 @@
         document.getElementById('farm-mode').textContent =
           st.floorId === '7640' ? '固定 7640+7707' : ('自訂 ' + (st.floorId || '-'));
         var cur = '';
-        if(st.thisRunTarget){
-          cur = '　本次進度 ' + (st.thisRun||0) + ' / ' + st.thisRunTarget;
+        var live = document.getElementById('f-live');
+        var tgt = st.thisRunTarget || 0, now = st.thisRun || 0;
+        if(tgt > 0 && now <= tgt && !st.finishedAt){
+          live.style.display = 'block';
+          var pct = Math.min(100, Math.round(now * 100 / tgt));
+          document.getElementById('f-bar').style.width = pct + '%';
+          document.getElementById('f-prog-txt').textContent = now + ' / ' + tgt + '（' + pct + '%）';
+          var spd = st.speed ? st.speed : 0;
+          document.getElementById('f-speed').textContent = spd ? ('速度 ' + spd.toFixed(1) + ' 秒/輪') : '';
+          document.getElementById('f-eta').textContent = (spd && tgt > now)
+            ? ('剩餘約 ' + Math.ceil((tgt - now) * spd / 60) + ' 分') : '';
+          cur = '　本次 ' + now + ' / ' + tgt;
+        } else {
+          live.style.display = 'none';
         }
-        document.getElementById('farm-last').textContent =
-          (st.updatedAt ? ('進度更新：' + fmtDate(st.updatedAt)) : '') +
-          (st.uid ? ('　帳號 UID ' + st.uid) : '') + cur;
+        window.__state = st;
+        var errEl = document.getElementById('farm-err');
+        if(st.lastError){
+          errEl.textContent = '❌ ' + st.lastError;
+          errEl.style.display = 'block';
+        } else {
+          errEl.style.display = 'none';
+        }
       })
       .catch(function(){});
   }
@@ -566,10 +598,22 @@
           '<div class="empty">讀不到 data/accounts.json</div>';
       });
   }
+  function tick(){
+    var st = window.__state;
+    var el = document.getElementById('farm-last');
+    if(!st || !st.updatedAt) return;
+    var ago = Math.max(0, Math.floor(Date.now()/1000) - st.updatedAt);
+    var tip = ago < 15 ? '🟢 正在執行' : (ago < 90 ? '🟡 可能剛結束' : '⚪ 已停止');
+    el.textContent = '進度更新：' + fmtDate(st.updatedAt) + '（' + ago + ' 秒前）' + tip +
+      (st.uid ? '　UID ' + st.uid : '');
+    el.style.color = ago < 15 ? 'var(--ok)' : '';
+  }
+  setInterval(tick, 1000);
+  setInterval(function(){ loadRuns(); loadFarm(); }, 10000);
+
   load();
   loadFarm();
   loadRuns();
-  setInterval(function(){ loadRuns(); loadFarm(); }, 20000);
 })();
 </script>
 </body>

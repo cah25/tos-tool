@@ -156,7 +156,13 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
     accs = load_accounts()
     acc = pick_account(accs, uid)
     if not acc:
-        print("找不到可用帳號，先跑 python cli.py open N", flush=True)
+        msg = "帳號庫是空的：先按「▶ 開始開箱」開一個號，或按「解析並加入帳號」匯入你自己的 HAR"
+        st = load_state()
+        st["lastError"] = msg
+        st["updatedAt"] = int(time.time())
+        save_state(st)
+        git_commit("刷關失敗：帳號庫為空")
+        print(msg, flush=True)
         return 1
     core = import_core()
     apply_account = core["apply_account"]
@@ -175,7 +181,7 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
     guid = acc.get("cardGuid", "")
 
     st = load_state()
-    st.setdefault("uid", acc.get("uid"))
+    st["uid"] = acc.get("uid")
     st.setdefault("rounds", 0)
     st.setdefault("coin", 0)
     st.setdefault("exp", 0)
@@ -186,6 +192,8 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
     st["thisRun"] = 0
     st["thisRunTarget"] = rounds
     st["updatedAt"] = int(time.time())
+    st.pop("finishedAt", None)
+    st.pop("lastError", None)
     save_state(st)
 
     print("刷關：UID %s　模式 %s　本次 %d 輪" % (
@@ -260,14 +268,17 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
                     if core["NEW_CARD_GUID"]:
                         sc["summonerCardGuid"] = core["NEW_CARD_GUID"]
                     api("/v2/floor/story/complete", sc, "v2/floor/story/enter")
-            if i % 10 == 0:
-                print("[%d/%d] 金幣累計 %s　經驗累計 %s　%.1f 秒/輪" % (
-                    i, rounds, st["coin"], st["exp"], (time.time() - t0) / i), flush=True)
+            if i % 3 == 0 or i == rounds:
+                _spd = (time.time() - t0) / i
+                st["speed"] = round(_spd, 2)
                 st["updatedAt"] = int(time.time())
                 st["thisRun"] = i
                 st["thisRunTarget"] = rounds
+                st["thisCoin"] = st.get("thisCoin", 0)
                 save_state(st)
-                git_commit("刷關進度 %d 輪（本次 %d/%d）" % (st["rounds"], i, rounds))
+                git_commit("刷關 %d/%d（累計 %d）" % (i, rounds, st["rounds"]))
+                print("[%d/%d] 金幣 %s　經驗 %s　%.1f 秒/輪" % (
+                    i, rounds, st["coin"], st["exp"], _spd), flush=True)
             time.sleep(0.3)
         except Exception as ex:
             print("[%d] 例外：%s" % (i, str(ex)[:70]), flush=True)
@@ -277,6 +288,7 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
     st["thisRun"] = 0
     st["thisRunTarget"] = 0
     st["finishedAt"] = int(time.time())
+    st.pop("lastError", None)
     save_state(st)
     git_commit("刷關完成 本次 %d 輪（累計 %d 輪）" % (ok, st["rounds"]))
     print("\n完成：本次成功 %d 輪　累計 %d 輪　金幣 %s　經驗 %s" % (
