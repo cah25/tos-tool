@@ -1,22 +1,20 @@
 {
-  "uid": "1036151258",
+  "uid": "1036152774",
   "rounds": 0,
   "coin": 0,
   "exp": 0,
   "floorId": "7640",
-  "lastRun": 1796318344,
+  "lastRun": 1796319899,
   "startedAt": 0,
-  "startedRun": 1796318344,
+  "startedRun": 1796319899,
   "thisRun": 0,
   "thisRunTarget": 0,
-  "updatedAt": 1796319858,
+  "updatedAt": 1796319901,
   "lastLog": [
-    "LOGIN_OK diamond=?",
-    "7640 respond=1 hash=Y ",
-    "13033 respond=10 hash=N Calling Too Fast. Please try again.",
-    "7297 respond=1 hash=Y ",
-    "12960 respond=1 hash=Y "
+    "[啟動] UID 1036152774，目標 1 輪",
+    "helper uid=0 card=362771|2771|7000000|99|15|",
+    "[1] 進關失敗：Invalid floor（floorId= team=0/5）",
+    "[結束] 成功 0 / 1 輪，累計 0 輪"
   ],
-  "finishedAt": 1796318347,
-  "lastError": "帳號庫是空的"
+  "finishedAt": 1796319901
 }
