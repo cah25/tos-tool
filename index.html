@@ -159,6 +159,9 @@
       <button class="btn" id="gofarm" style="flex:2;margin:0">▶ 開始刷關</button>
       <button class="btn ghost" id="stoprun" style="flex:1;margin:0">■ 停止</button>
     </div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn ghost" id="goprobe" style="flex:1;margin:0;font-size:13px">🔍 環境探測</button>
+    </div>
     <div class="hint" id="farm-state"></div>
     <div class="hint">
       每 6 小時會自動接力一次（cron）。進度每 3 輪回寫倉庫，中途停掉也不會丟。
@@ -367,6 +370,10 @@
         out.textContent = '❌ ' + e.message;
         out.style.color = 'var(--danger, #e65d7a)';
       });
+  });
+
+  document.getElementById('goprobe').addEventListener('click', function(){
+    dispatch('probe.yml', {}, document.getElementById('farm-state'));
   });
 
   document.getElementById('gofarm').addEventListener('click', function(){
