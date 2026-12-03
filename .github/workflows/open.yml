@@ -1,0 +1,53 @@
+name: 開箱
+
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: '要開幾個帳號（1~50）'
+        required: true
+        default: '10'
+      workers:
+        description: '同時跑幾個（建議 8~15）'
+        required: false
+        default: '10'
+
+permissions:
+  contents: write
+
+jobs:
+  open:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: 取出倉庫
+        uses: actions/checkout@v4
+
+      - name: 安裝 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安裝依賴
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests pycryptodome
+
+      - name: 開箱
+        env:
+          TOS_WORKERS: ${{ inputs.workers }}
+        run: |
+          python cli.py open ${{ inputs.count }}
+
+      - name: 回寫帳號資料
+        run: |
+          git config user.name  "tos-bot"
+          git config user.email "tos-bot@users.noreply.github.com"
+          git add data/accounts.json
+          if git diff --cached --quiet; then
+            echo "沒有變更"
+          else
+            git commit -m "開箱 ${{ inputs.count }} 個（$(date -u +%Y-%m-%dT%H:%MZ)）"
+            git push
+          fi

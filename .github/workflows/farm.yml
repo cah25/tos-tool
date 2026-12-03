@@ -1,1 +1,67 @@
+name: 刷關
 
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: '這次要刷幾輪'
+        required: true
+        default: '200'
+      uid:
+        description: '用哪個帳號（留空=最新一個）'
+        required: false
+        default: ''
+      floor:
+        description: '自訂關卡 ID（留空=固定模式 7640+7707）'
+        required: false
+        default: ''
+  schedule:
+    # 每 6 小時接力一次（Actions 單次上限 6 小時）
+    - cron: '5 */6 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: farm
+  cancel-in-progress: false
+
+jobs:
+  farm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: 取出倉庫
+        uses: actions/checkout@v4
+
+      - name: 安裝 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安裝依賴
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests pycryptodome
+
+      - name: 刷關
+        env:
+          TOS_ROUNDS: ${{ inputs.rounds || '400' }}
+          TOS_UID: ${{ inputs.uid || '' }}
+          TOS_FLOOR: ${{ inputs.floor || '' }}
+        run: |
+          python cli.py farm "$TOS_ROUNDS" "$TOS_UID" "$TOS_FLOOR"
+
+      - name: 回寫進度
+        if: always()
+        run: |
+          git config user.name  "tos-bot"
+          git config user.email "tos-bot@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "沒有變更"
+          else
+            git commit -m "刷關進度 $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi
