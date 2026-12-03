@@ -67,7 +67,7 @@
 <body>
 <div class="wrap">
   <h1>♡ 神魔之塔 · 雲端帳號看板</h1>
-  <div class="sub"><span class="dot"></span>資料來自 data/accounts.json　<span id="ver" style="color:var(--accent2)">v4.3</span></div>
+  <div class="sub"><span class="dot"></span>資料來自 data/accounts.json　<span id="ver" style="color:var(--accent2)">v4.4</span></div>
 
   <div class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
@@ -340,10 +340,17 @@
         });
       })
       .then(function(){
-        alert('已從帳號庫移除 UID ' + uid);
+        // 先在本機移除，不等 Pages 重建
+        var arr = (window.__accounts || []).filter(function(a){
+          return String(a.uid) !== String(uid);
+        });
+        window.__accounts = arr;
+        renderAccounts(arr);
         if(localStorage.getItem('tos_pick_uid') === String(uid)) localStorage.removeItem('tos_pick_uid');
         showPick();
-        load();
+        alert('已從帳號庫移除 UID ' + uid + '\n\n畫面已立即更新，' +
+              'GitHub Pages 約 1 分鐘後才會同步遠端檔案。');
+        setTimeout(load, 90000);
       })
       .catch(function(e){ alert('刪除失敗：' + e.message); });
   }
@@ -652,6 +659,7 @@
       .then(function(r){ return r.ok ? r.json() : []; })
       .then(function(data){
         var arr = Array.isArray(data) ? data.slice().reverse() : [];
+        window.__accounts = arr;
         document.getElementById('s-count').textContent = arr.length;
         var dia = 0, maxlv = 0;
         arr.forEach(function(a){
@@ -662,12 +670,21 @@
         document.getElementById('s-dia').textContent = dia;
         document.getElementById('s-lv').textContent = maxlv || '-';
 
+        renderAccounts(arr);
+      })
+      .catch(function(){
+        document.getElementById('list').innerHTML =
+          '<div class="empty">讀不到 data/accounts.json</div>';
+      });
+  }
+
+  function renderAccounts(arr){
         var box = document.getElementById('list');
-        if(!arr.length){
-          box.innerHTML = '<div class="empty">還沒有帳號<br>點上面「前往開箱」開第一批</div>';
+        var picked = localStorage.getItem('tos_pick_uid') || '';
+        if(!arr || !arr.length){
+          box.innerHTML = '<div class="empty">還沒有帳號<br>點上面「開始開箱」開第一批</div>';
           return;
         }
-        var picked = localStorage.getItem('tos_pick_uid') || '';
         box.innerHTML = arr.map(function(a){
           var isPicked = String(a.uid) === picked;
           return '<div class="acc" style="' + (isPicked ? 'border-color:var(--accent)' : '') + '">' +
@@ -690,11 +707,6 @@
         box.querySelectorAll('[data-del]').forEach(function(b){
           b.onclick = function(){ deleteAccount(b.getAttribute('data-del')); };
         });
-      })
-      .catch(function(){
-        document.getElementById('list').innerHTML =
-          '<div class="empty">讀不到 data/accounts.json</div>';
-      });
   }
   function tick(){
     var st = window.__state;
