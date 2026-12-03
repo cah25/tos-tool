@@ -1,15 +1,1 @@
-[
-  {
-    "uid": "1036151258",
-    "session": "3f396432ce749cee0cab7c0bd2542ca4",
-    "jwt": "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJ1aWQiOiIxMDM2MTUxMjU4IiwibmFtZSI6Ilx1NTE5Mlx1OTZhYVx1ODAwNSIsImxldmVsIjoiMSIsImhlbHBlck1vbnN0ZXJJZCI6IjEwMDM4IiwiZ3VpbGRJZCI6IiIsImd1aWxkTmFtZSI6IldvcmxkIEd1aWxkIiwic3ViTmFtZUlkIjowLCJpc0Jhbm5lZFVzZXIiOnRydWUsImV4cCI6MTc5NjkyMTcwMn0.mgU7t4URikBteMyMIr3uIntVLd1Qjc5e_w06Zz3VWKHnIkgh3V5gBeZRVsJBP-Qed4OX0M-QJCTopHJYgvGANliH6kNK32yCWimvuG4ZpHPQkjT7PJfxW62jdx0e0fzAuK1ExTDCOpCQ99K4hiWwDaKntvLgc-5FhtOIy7__d54",
-    "deviceKey": "46ef5859391bee59492f5307e1efde10",
-    "uniqueKey": "42f65ad883ea683add45b2ee29da5330",
-    "sysInfo": "2026.611|iPhone16,2|Handheld|46EF5859-391B-EE59-492F-5307E1EFDE10|iOS 17.5.1|17.5.1|arm64e|6|7620|2048|Apple A17 Pro GPU|Apple|Metal|FALSE|FALSE|Full|True|True|True|True|16384|1290|2796|460|||020000000000|WIFI|0,0|1290|2517",
-    "cardGuid": "6b119f24b12964f7e90ab03d",
-    "level": "43",
-    "diamond": 197,
-    "aaMode": "new",
-    "createdAt": 1796317034
-  }
-]
+[]
