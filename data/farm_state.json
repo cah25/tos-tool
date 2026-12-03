@@ -4,11 +4,16 @@
   "coin": 0,
   "exp": 0,
   "floorId": "7640",
-  "lastRun": 1796318069,
+  "lastRun": 1796318344,
   "startedAt": 0,
-  "startedRun": 1796318069,
+  "startedRun": 1796318344,
   "thisRun": 0,
   "thisRunTarget": 0,
-  "updatedAt": 1796318080,
-  "finishedAt": 1796318080
+  "updatedAt": 1796318347,
+  "lastLog": [
+    "[啟動] UID 1036151258，目標 1 輪",
+    "[1] 進關失敗：Invalid floor",
+    "[結束] 成功 0 / 1 輪，累計 0 輪"
+  ],
+  "finishedAt": 1796318347
 }
