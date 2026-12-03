@@ -77,7 +77,11 @@
       <input type="password" id="tk" placeholder="貼上 ghp_... 或 github_pat_..."
              style="flex:1;padding:11px 12px;border-radius:10px;font-size:14px;background:var(--surface2);color:var(--text);border:1px solid var(--border)">
     </div>
-    <button class="btn ghost" id="save-tk">儲存到這台裝置</button>
+    <div style="display:flex;gap:8px">
+      <button class="btn ghost" id="save-tk" style="flex:2">儲存到這台裝置</button>
+      <button class="btn ghost" id="test-tk" style="flex:1">測試</button>
+    </div>
+    <div class="hint" id="tk-test"></div>
     <div class="hint">
       只存在你這台手機的瀏覽器裡，不會上傳到任何地方。<br>
       產生方式：GitHub → Settings → Developer settings →
@@ -180,6 +184,51 @@
   });
   setTokenState();
 
+  document.getElementById('test-tk').addEventListener('click', function(){
+    var t = getToken();
+    var out = document.getElementById('tk-test');
+    if(!t){ out.textContent = '先貼上權杖再測試'; out.style.color = 'var(--warn)'; return; }
+    out.textContent = '測試中…';
+    out.style.color = 'var(--muted)';
+    fetch('https://api.github.com/user', {
+      headers: { 'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github+json' }
+    }).then(function(r){
+      return r.text().then(function(b){
+        var j = {};
+        try { j = JSON.parse(b); } catch(e){}
+        return { status: r.status, body: j };
+      });
+    }).then(function(res){
+      if(res.status === 200){
+        var left = (res.body.rate_limit && res.body.rate_limit.remaining);
+        out.innerHTML = '✅ 權杖有效<br>帳號 <b>' + res.body.login + '</b>' +
+          (left != null ? '　剩餘 API 額度 ' + left : '');
+        out.style.color = 'var(--ok)';
+        // 再測倉庫權限
+        return apiFetch('/actions/workflows').then(function(r){ return r.json(); })
+          .then(function(d){
+            out.innerHTML += '<br>✅ 倉庫權限正常，找到 ' + (d.total_count||0) + ' 個 workflow';
+          }).catch(function(e){
+            out.innerHTML += '<br>❌ 倉庫讀取失敗：' + e.message;
+            out.style.color = 'var(--danger, #e65d7a)';
+          });
+      }
+      var m = (res.body && res.body.message) || '';
+      if(res.status === 401){
+        out.innerHTML = '❌ 權杖無效（HTTP 401）<br>' + m + '<br>可能複製不完整，或已被撤銷/過期。';
+      } else if(res.status === 403){
+        out.innerHTML = '❌ 權限不足（HTTP 403）<br>' + m +
+          '<br>classic token 要勾 <b>repo</b>；fine-grained token 要給 <b>Actions: Read and write</b>。';
+      } else {
+        out.innerHTML = '❌ HTTP ' + res.status + '　' + m;
+      }
+      out.style.color = 'var(--danger, #e65d7a)';
+    }).catch(function(e){
+      out.textContent = '❌ 網路錯誤：' + e.message;
+      out.style.color = 'var(--danger, #e65d7a)';
+    });
+  });
+
   function apiFetch(path, opt){
     var t = getToken();
     if(!t) return Promise.reject(new Error('no-token'));
@@ -190,9 +239,12 @@
     }, opt.headers || {});
     return fetch('https://api.github.com/repos/' + user + '/' + repo + path, opt)
       .then(function(r){
-        if(r.status === 401 || r.status === 403) throw new Error('token-invalid');
-        if(r.status === 404) throw new Error('repo-not-found');
-        return r;
+        if(r.ok) return r;
+        return r.text().then(function(body){
+          var msg = '';
+          try { msg = (JSON.parse(body).message) || ''; } catch(e){}
+          throw new Error('HTTP ' + r.status + (msg ? '：' + msg : ''));
+        });
       });
   }
 
