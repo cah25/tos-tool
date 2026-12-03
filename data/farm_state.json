@@ -9,11 +9,12 @@
   "startedRun": 1796318344,
   "thisRun": 0,
   "thisRunTarget": 0,
-  "updatedAt": 1796318347,
+  "updatedAt": 1796319282,
   "lastLog": [
     "[啟動] UID 1036151258，目標 1 輪",
     "[1] 進關失敗：Invalid floor",
     "[結束] 成功 0 / 1 輪，累計 0 輪"
   ],
-  "finishedAt": 1796318347
+  "finishedAt": 1796318347,
+  "lastError": "帳號庫是空的：先按「▶ 開始開箱」開一個號，或按「解析並加入帳號」匯入你自己的 HAR"
 }
