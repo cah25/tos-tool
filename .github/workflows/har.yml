@@ -1,0 +1,49 @@
+name: 匯入 HAR
+
+on:
+  workflow_dispatch:
+    inputs:
+      data:
+        description: '前端解析後的 base64 資料（自動填入）'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: 取出倉庫
+        uses: actions/checkout@v4
+
+      - name: 安裝 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安裝依賴
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests pycryptodome
+
+      - name: 寫入帳號
+        env:
+          HAR_DATA: ${{ inputs.data }}
+        run: |
+          printf '%s' "$HAR_DATA" > /tmp/payload.b64
+          python cli.py import /tmp/payload.b64
+
+      - name: 回寫帳號庫
+        run: |
+          git config user.name  "tos-bot"
+          git config user.email "tos-bot@users.noreply.github.com"
+          git add data/accounts.json
+          if git diff --cached --quiet; then
+            echo "沒有變更"
+          else
+            git commit -m "匯入 HAR 帳號 $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi
