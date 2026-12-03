@@ -1,23 +1,23 @@
 {
   "uid": "1036152774",
-  "rounds": 1,
-  "coin": 6787,
-  "exp": 4950,
+  "rounds": 6,
+  "coin": 47316,
+  "exp": 29700,
   "floorId": "7640",
-  "lastRun": 1796320140,
+  "lastRun": 1796320201,
   "startedAt": 0,
-  "startedRun": 1796320140,
+  "startedRun": 1796320201,
   "thisRun": 0,
   "thisRunTarget": 0,
-  "updatedAt": 1796320184,
+  "updatedAt": 1796320224,
   "lastLog": [
-    "LOGIN_OK diamond=?",
-    "7640 respond=1 hash=Y ",
-    "13033 respond=0 hash=N Daily played count limit 1 exceeded",
-    "7297 respond=1 hash=Y ",
-    "12960 respond=1 hash=Y "
+    "helper uid=0 card=362771|2771|7000000|99|15|",
+    "helper uid=0 card=362771|2771|7000000|99|15|",
+    "helper uid=0 card=362771|2771|7000000|99|15|",
+    "helper uid=0 card=362771|2771|7000000|99|15|",
+    "[結束] 成功 5 / 5 輪，累計 6 輪"
   ],
-  "speed": 4.03,
+  "speed": 4.44,
   "thisCoin": 0,
-  "finishedAt": 1796320145
+  "finishedAt": 1796320224
 }
