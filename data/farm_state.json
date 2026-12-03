@@ -1,1 +1,14 @@
-{"uid":"","rounds":0,"coin":0,"exp":0,"floorId":"7640","lastRun":0,"startedAt":0}
+{
+  "uid": "",
+  "rounds": 0,
+  "coin": 0,
+  "exp": 0,
+  "floorId": "7640",
+  "lastRun": 1796317101,
+  "startedAt": 0,
+  "startedRun": 1796317101,
+  "thisRun": 0,
+  "thisRunTarget": 0,
+  "updatedAt": 1796317123,
+  "finishedAt": 1796317123
+}
