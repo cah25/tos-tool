@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a1520">
+<title>神魔之塔 · 雲端帳號看板</title>
+<style>
+  :root{
+    --bg:#161221; --surface:#211b2e; --surface2:#2b2338;
+    --border:#3a2f4d; --text:#f1e9f7; --muted:#9d8fb3;
+    --accent:#e86c9d; --accent2:#9a78d8; --ok:#42b98c; --warn:#ffc46b;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft JhengHei",sans-serif;
+    padding:16px 14px 40px;min-height:100vh;
+  }
+  .wrap{max-width:760px;margin:0 auto}
+  h1{
+    font-size:19px;margin:0 0 2px;font-weight:700;
+    background:linear-gradient(92deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .sub{font-size:12px;color:var(--muted);margin-bottom:16px}
+  .card{
+    background:var(--surface);border:1px solid var(--border);border-radius:16px;
+    padding:16px;margin-bottom:14px;
+  }
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .stat{flex:1 1 30%;min-width:96px}
+  .stat .k{font-size:11px;color:var(--muted);margin-bottom:3px}
+  .stat .v{font-size:20px;font-weight:700;color:var(--accent2)}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;
+    padding:13px 18px;border-radius:12px;border:0;font-size:15px;font-weight:600;
+    color:#241a2e;background:linear-gradient(92deg,var(--accent),var(--accent2));
+    text-decoration:none;cursor:pointer;width:100%;margin-top:12px;
+  }
+  .btn.ghost{background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+  .field{display:flex;align-items:center;gap:10px;margin-top:12px}
+  .field label{font-size:13px;color:var(--muted);white-space:nowrap}
+  input[type=number]{
+    width:78px;padding:10px 12px;border-radius:10px;font-size:16px;
+    background:var(--surface2);color:var(--text);border:1px solid var(--border);
+  }
+  .acc{
+    background:var(--surface2);border:1px solid var(--border);border-radius:12px;
+    padding:12px 14px;margin-bottom:9px;
+  }
+  .acc .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .acc .uid{font-size:15px;font-weight:700;letter-spacing:.3px}
+  .acc .lv{font-size:12px;color:var(--warn);font-weight:600}
+  .acc .meta{font-size:11.5px;color:var(--muted);margin-top:6px;display:flex;gap:12px;flex-wrap:wrap}
+  .tag{
+    font-size:10.5px;padding:2px 7px;border-radius:6px;
+    background:rgba(154,120,216,.18);color:#c3a8f0;border:1px solid rgba(154,120,216,.35);
+  }
+  .empty{text-align:center;color:var(--muted);font-size:13px;padding:26px 0}
+  .hint{font-size:11.5px;color:var(--muted);line-height:1.65;margin-top:10px}
+  a.link{color:var(--accent2)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>♡ 神魔之塔 · 雲端帳號看板</h1>
+  <div class="sub"><span class="dot"></span>資料來自 data/accounts.json</div>
+
+  <div class="card">
+    <div class="row">
+      <div class="stat"><div class="k">帳號總數</div><div class="v" id="s-count">-</div></div>
+      <div class="stat"><div class="k">魔法石合計</div><div class="v" id="s-dia">-</div></div>
+      <div class="stat"><div class="k">最高等級</div><div class="v" id="s-lv">-</div></div>
+    </div>
+    <div class="field">
+      <label>開箱數量</label>
+      <input type="number" id="n" value="10" min="1" max="50">
+    </div>
+    <a class="btn" id="go">▶ 前往開箱（GitHub Actions）</a>
+    <div class="hint">
+      點下去會開啟 Actions 頁面，按右上「Run workflow」，
+      填入數量後執行。約 2 分鐘完成，回來重新整理就有新帳號。
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <div style="font-size:14px;font-weight:700">刷關進度</div>
+      <span class="tag" id="farm-mode">-</span>
+    </div>
+    <div class="row">
+      <div class="stat"><div class="k">累計輪數</div><div class="v" id="f-rounds">-</div></div>
+      <div class="stat"><div class="k">累計金幣</div><div class="v" id="f-coin">-</div></div>
+      <div class="stat"><div class="k">累計經驗</div><div class="v" id="f-exp">-</div></div>
+    </div>
+    <div class="field">
+      <label>這次輪數</label>
+      <input type="number" id="fr" value="200" min="1" max="4000">
+    </div>
+    <a class="btn ghost" id="gofarm">▶ 前往刷關（GitHub Actions）</a>
+    <div class="hint">
+      每 6 小時會自動接力一次（cron）。手動觸發就點上面按鈕。
+      進度每 50 輪回寫倉庫，中途停掉也不會丟。
+    </div>
+    <div class="hint" id="farm-last"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div style="font-size:14px;font-weight:700">帳號清單</div>
+      <a class="link" href="#" id="reload" style="font-size:12.5px">重新整理</a>
+    </div>
+    <div id="list" style="margin-top:12px"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var m = location.pathname.match(/^\/([^\/]+)\//);
+  var repo = m ? m[1] : '';
+  var user = location.hostname.split('.')[0];
+  document.getElementById('go').href =
+    'https://github.com/' + user + '/' + repo + '/actions/workflows/open.yml';
+
+  document.getElementById('n').addEventListener('input', function(){
+    var v = Math.max(1, Math.min(50, parseInt(this.value)||10));
+    this.value = v;
+  });
+
+  document.getElementById('reload').addEventListener('click', function(e){
+    e.preventDefault(); load();
+  });
+
+  function fmtDate(ts){
+    if(!ts) return '-';
+    var d = new Date(ts * 1000);
+    var p = function(n){ return n<10 ? '0'+n : ''+n; };
+    return (d.getMonth()+1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  document.getElementById('gofarm').href =
+    'https://github.com/' + user + '/' + repo + '/actions/workflows/farm.yml';
+
+  function loadFarm(){
+    fetch('data/farm_state.json?t=' + Date.now())
+      .then(function(r){ return r.ok ? r.json() : {}; })
+      .then(function(st){
+        document.getElementById('f-rounds').textContent = st.rounds || 0;
+        document.getElementById('f-coin').textContent =
+          (st.coin || 0).toLocaleString();
+        document.getElementById('f-exp').textContent =
+          (st.exp || 0).toLocaleString();
+        document.getElementById('farm-mode').textContent =
+          st.floorId === '7640' ? '固定 7640+7707' : ('自訂 ' + (st.floorId || '-'));
+        document.getElementById('farm-last').textContent =
+          st.lastRun ? ('上次執行：' + fmtDate(st.lastRun) + '　帳號 UID ' + (st.uid || '-')) : '';
+      })
+      .catch(function(){});
+  }
+
+  function load(){
+    fetch('data/accounts.json?t=' + Date.now())
+      .then(function(r){ return r.ok ? r.json() : []; })
+      .then(function(data){
+        var arr = Array.isArray(data) ? data.slice().reverse() : [];
+        document.getElementById('s-count').textContent = arr.length;
+        var dia = 0, maxlv = 0;
+        arr.forEach(function(a){
+          dia += parseInt(a.diamond||0) || 0;
+          var lv = parseInt(a.level||0) || 0;
+          if(lv > maxlv) maxlv = lv;
+        });
+        document.getElementById('s-dia').textContent = dia;
+        document.getElementById('s-lv').textContent = maxlv || '-';
+
+        var box = document.getElementById('list');
+        if(!arr.length){
+          box.innerHTML = '<div class="empty">還沒有帳號<br>點上面「前往開箱」開第一批</div>';
+          return;
+        }
+        box.innerHTML = arr.map(function(a){
+          return '<div class="acc">' +
+            '<div class="top"><span class="uid">UID ' + (a.uid||'-') + '</span>' +
+            '<span class="lv">Lv' + (a.level||'-') + '</span></div>' +
+            '<div class="meta">' +
+              '<span>魔法石 ' + (a.diamond != null ? a.diamond : '-') + '</span>' +
+              '<span>' + fmtDate(a.createdAt) + '</span>' +
+              '<span class="tag">' + (a.aaMode === 'new' ? '召喚師隊' : '模板隊') + '</span>' +
+            '</div></div>';
+        }).join('');
+      })
+      .catch(function(){
+        document.getElementById('list').innerHTML =
+          '<div class="empty">讀不到 data/accounts.json</div>';
+      });
+  }
+  load();
+  loadFarm();
+})();
+</script>
+</body>
+</html>

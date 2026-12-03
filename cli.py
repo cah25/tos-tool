@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""神魔之塔 雲端工具 — 命令列入口（GitHub Actions 用）
+
+用法:
+  python3 cli.py open <數量>       開箱 N 個帳號
+  python3 cli.py farm <輪數>       用第一個帳號刷固定模式 N 輪
+  python3 cli.py status            列出帳號
+"""
+import sys, os, json, glob, time, shutil, subprocess, re
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CORE = os.path.join(HERE, "tos_core.py")
+DATA = os.path.join(HERE, "data", "accounts.json")
+OUT = os.path.join(HERE, "out")
+WORKERS = int(os.environ.get("TOS_WORKERS", "10"))
+
+
+def load_accounts():
+    try:
+        with open(DATA, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, list) else []
+    except Exception:
+        return []
+
+
+def save_accounts(lst):
+    os.makedirs(os.path.dirname(DATA), exist_ok=True)
+    with open(DATA, "w", encoding="utf-8") as f:
+        json.dump(lst, f, ensure_ascii=False, indent=2)
+
+
+def cmd_open(n):
+    """並發開箱 n 個帳號"""
+    shutil.rmtree(OUT, ignore_errors=True)
+    os.makedirs(OUT, exist_ok=True)
+    print("開始開箱 %d 個（每批 %d 個並發）…" % (n, WORKERS), flush=True)
+
+    existing = load_accounts()
+    have = {str(a.get("uid")) for a in existing}
+    added = 0
+    done = 0
+    results = []
+
+    def launch(i):
+        out = os.path.join(OUT, "%03d.json" % i)
+        p = subprocess.Popen([sys.executable, CORE, "--worker", str(i), out],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=HERE)
+        return {"seq": i, "p": p, "out": out}
+
+    remaining = list(range(1, n + 1))
+    running = []
+    while remaining or running:
+        while remaining and len(running) < WORKERS:
+            i = remaining.pop(0)
+            running.append(launch(i))
+            time.sleep(0.2)
+        for item in list(running):
+            if item["p"].poll() is None:
+                continue
+            running.remove(item)
+            done += 1
+            res = None
+            try:
+                with open(item["out"], encoding="utf-8") as f:
+                    res = json.load(f)
+            except Exception:
+                pass
+            if res and res.get("ok") and str(res.get("uid")) not in have:
+                have.add(str(res["uid"]))
+                added += 1
+                results.append({
+                    "uid": res.get("uid", ""), "session": res.get("session", ""),
+                    "jwt": res.get("jwt", ""), "deviceKey": res.get("device", ""),
+                    "uniqueKey": res.get("uniqueKey", ""),
+                    "sysInfo": res.get("sysInfo", ""),
+                    "cardGuid": res.get("cardGuid", ""),
+                    "level": res.get("level", ""), "diamond": res.get("diamond"),
+                    "aaMode": "new",
+                    "createdAt": int(time.time()),
+                })
+                print("[%d/%d] ✅ uid=%s 魔法石=%s Lv%s" % (
+                    done, n, res.get("uid"), res.get("diamond"), res.get("level")), flush=True)
+            else:
+                print("[%d/%d] ❌ %s" % (done, n, (res or {}).get("err", "無輸出")), flush=True)
+        time.sleep(0.5)
+
+    if results:
+        save_accounts(existing + results)
+    print("\n完成：成功新增 %d / %d 個，帳號庫共 %d 筆" % (
+        added, n, len(load_accounts())), flush=True)
+    return 0 if added else 1
+
+
+STATE = os.path.join(HERE, "data", "farm_state.json")
+
+
+def load_state():
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_state(st):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE, "w", encoding="utf-8") as f:
+        json.dump(st, f, ensure_ascii=False, indent=2)
+
+
+def git_commit(msg):
+    """把 data/ 推回倉庫，讓下一輪接力。"""
+    if not os.path.isdir(os.path.join(HERE, ".git")):
+        return                     # 本機測試沒有 .git，直接跳過
+    try:
+        subprocess.run(["git", "add", "data"], cwd=HERE, check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        r = subprocess.run(["git", "diff", "--cached", "--name-only"], cwd=HERE,
+                           capture_output=True, text=True)
+        if not (r.stdout or "").strip():
+            return
+        subprocess.run(["git", "commit", "-m", msg], cwd=HERE, check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["git", "push"], cwd=HERE, check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print("　已回寫進度到倉庫", flush=True)
+    except Exception:
+        pass
+
+
+def import_core():
+    """載入 tos_core（含 tkinter 容錯），回傳命名空間。"""
+    import re as _re
+    src = open(CORE, encoding="utf-8").read()
+    cut = src.find("class TOSBot")
+    code = _re.sub(r"^import tkinter.*$|^from tkinter.*$", "", src[:cut], flags=_re.M)
+    ns = {"__file__": CORE, "APP_DIR": HERE}
+    exec(compile(code, "core", "exec"), ns)
+    return ns
+
+
+def pick_account(accs, uid=None):
+    if uid:
+        for a in accs:
+            if str(a.get("uid")) == str(uid):
+                return a
+        return None
+    # 預設挑最近建的那個
+    return accs[-1] if accs else None
+
+
+def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
+    """刷關。floor_id 為 None 時走固定模式（reset → 7640 → 7707）。"""
+    accs = load_accounts()
+    acc = pick_account(accs, uid)
+    if not acc:
+        print("找不到可用帳號，先跑 python cli.py open N", flush=True)
+        return 1
+    core = import_core()
+    apply_account = core["apply_account"]
+    api = core["api"]
+    get_aa = core["get_aa"]
+    get_team = core["get_team"]
+    relogin = core["relogin"]
+    find_helper = core["find_helper"]
+    apply_account(acc)
+    guid = acc.get("cardGuid", "")
+
+    st = load_state()
+    st.setdefault("uid", acc.get("uid"))
+    st.setdefault("rounds", 0)
+    st.setdefault("coin", 0)
+    st.setdefault("exp", 0)
+    st.setdefault("startedAt", int(time.time()))
+    st["floorId"] = floor_id or "7640"
+    st["lastRun"] = int(time.time())
+
+    print("刷關：UID %s　模式 %s　本次 %d 輪" % (
+        acc.get("uid"), floor_id or "固定(7640+7707)", rounds), flush=True)
+
+    ok = 0
+    t0 = time.time()
+    for i in range(1, rounds + 1):
+        if i % 120 == 1 and i > 1:
+            relogin()
+        try:
+            if floor_id is None:
+                api("/v2/summoner/card/reset",
+                    {"cardGuid": guid, "clientTime": str(int(time.time()))}, "v2/floor/complete")
+                fid, wv = "7640", 10
+            else:
+                fid, wv = str(floor_id), waves
+            hu, hc = find_helper(fid, "v2/floor/complete")
+            p = dict(core["TPL_ENTER"])
+            p.update({"floorId": fid, "team": get_team()[0], "teamId": get_team()[1],
+                      "aa": get_aa(fid), "helperUid": hu, "clientHelperCard": hc})
+            r = api("/floor/enter", p, "v2/summoner/card/reset")
+            m = re.search(r'"floorHash":"([a-f0-9]{32})"', r.text)
+            if not m:
+                em = str(r.json().get("errorMessage", ""))
+                print("[%d] 進關失敗：%s" % (i, em[:50]), flush=True)
+                if "Not enough stamina" in em:
+                    # 吃魔法石回體（新號開箱後有 197 顆）
+                    try:
+                        rr = api("/v2/user/diamond/restore/stamina", None, "floor/enter")
+                        jj = rr.json()
+                        if jj.get("respond") == 1:
+                            print("　體力不足 → 已吃魔法石回體，繼續", flush=True)
+                            time.sleep(1.0)
+                            continue
+                        print("　回體失敗：%s" % str(jj.get("errorMessage", ""))[:50], flush=True)
+                    except Exception as e2:
+                        print("　回體異常：%s" % str(e2)[:50], flush=True)
+                    print("　體力不足且回體失敗，結束", flush=True)
+                    break
+                time.sleep(1.0)
+                continue
+            bf = dict(core["TPL_COMPLETE"])
+            bf["aa"] = get_aa(fid); bf["fg"] = bf["aa"]
+            bf["team"] = get_team()[0]; bf["floorId"] = fid
+            bf["waves"] = str(wv); bf["f"] = str(wv)
+            bf["floorHash"] = m.group(1); bf["clientTime"] = str(int(time.time()))
+            for kk in ("bl", "bm", "bn", "bo", "bp", "bq", "br"):
+                cur = bf.get(kk, "") or ""
+                ps = [x for x in cur.split(",") if x]
+                bf[kk] = ",".join([ps[0] if ps else "0|0|0|0|0|0"] * wv)
+            r2 = api("/v2/floor/complete", bf, "floor/enter")
+            t = r2.text
+            j2 = r2.json()
+            if j2.get("respond") != 1:
+                print("[%d] 完成失敗：%s" % (i, str(j2.get("errorMessage", ""))[:50]), flush=True)
+                time.sleep(1.0)
+                continue
+            mc = re.search(r'"coinGain":(\d+)', t)
+            me = re.search(r'"expGain":(\d+)', t)
+            if mc: st["coin"] += int(mc.group(1))
+            if me: st["exp"] += int(me.group(1))
+            ok += 1
+            st["rounds"] += 1
+            if floor_id is None:
+                r3 = api("/v2/floor/story/enter", {"floorId": "7707"}, "v2/floor/complete")
+                m3 = re.search(r'"floorHash":"([a-f0-9]{32})"', r3.text)
+                if m3:
+                    sc = dict(core["TPL_STORY_COMPLETE"])
+                    sc["floorHash"] = m3.group(1)
+                    sc["clientTime"] = str(int(time.time()))
+                    if core["NEW_CARD_GUID"]:
+                        sc["summonerCardGuid"] = core["NEW_CARD_GUID"]
+                    api("/v2/floor/story/complete", sc, "v2/floor/story/enter")
+            if i % 10 == 0:
+                print("[%d/%d] 金幣累計 %s　經驗累計 %s　%.1f 秒/輪" % (
+                    i, rounds, st["coin"], st["exp"], (time.time() - t0) / i), flush=True)
+            if i % 50 == 0:
+                save_state(st)
+                git_commit("刷關進度 %d 輪" % st["rounds"])
+            time.sleep(0.3)
+        except Exception as ex:
+            print("[%d] 例外：%s" % (i, str(ex)[:70]), flush=True)
+            time.sleep(1.0)
+
+    save_state(st)
+    git_commit("刷關完成 本次 %d 輪（累計 %d 輪）" % (ok, st["rounds"]))
+    print("\n完成：本次成功 %d 輪　累計 %d 輪　金幣 %s　經驗 %s" % (
+        ok, st["rounds"], st["coin"], st["exp"]), flush=True)
+    return 0
+
+
+def cmd_status():
+    accs = load_accounts()
+    print("帳號庫：%d 筆" % len(accs))
+    for a in accs:
+        print("  UID %-12s Lv%-4s 魔法石%-5s %s" % (
+            a.get("uid"), a.get("level"), a.get("diamond"), a.get("createdAt")))
+    return 0
+
+
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__)
+        return 1
+    cmd = sys.argv[1]
+    if cmd == "open":
+        return cmd_open(int(sys.argv[2]) if len(sys.argv) > 2 else 10)
+    if cmd == "status":
+        return cmd_status()
+    if cmd == "farm":
+        rounds = int(sys.argv[2]) if len(sys.argv) > 2 else 100
+        uid = sys.argv[3] if len(sys.argv) > 3 else None
+        floor_id = sys.argv[4] if len(sys.argv) > 4 else None
+        return cmd_farm(rounds, uid, floor_id)
+    print(__doc__)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
