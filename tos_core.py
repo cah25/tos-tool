@@ -651,6 +651,15 @@ def account_level_from_jwt(jwt):
 
 def apply_account(acc):
     global NEW_CARD_GUID, CARD_GUID, DEVICE_KEY, SYS_INFO
+    global TPL_ENTER, TPL_COMPLETE, TPL_STORY_COMPLETE
+    # 匯入 HAR 的帳號會自帶模板，優先套用
+    _tpl = acc.get("templates") or {}
+    if isinstance(_tpl.get("enter"), dict) and _tpl["enter"]:
+        TPL_ENTER = _tpl["enter"]
+    if isinstance(_tpl.get("complete"), dict) and _tpl["complete"]:
+        TPL_COMPLETE = _tpl["complete"]
+    if isinstance(_tpl.get("story_complete"), dict) and _tpl["story_complete"]:
+        TPL_STORY_COMPLETE = _tpl["story_complete"]
     switch_account({"uid": acc.get("uid", ""), "session": acc.get("session", ""),
                     "jwt": acc.get("jwt", ""), "cookie": acc.get("cookie", ""),
                     "deviceKey": acc.get("deviceKey", ""),

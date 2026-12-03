@@ -166,6 +166,12 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
     relogin = core["relogin"]
     find_helper = core["find_helper"]
     apply_account(acc)
+    # HAR 可能是幾天前抓的，JWT 早就過期 → 進來先續一次
+    try:
+        if relogin():
+            print("　已自動續期 JWT", flush=True)
+    except Exception as _e:
+        print("　續期失敗：%s（繼續嘗試）" % str(_e)[:50], flush=True)
     guid = acc.get("cardGuid", "")
 
     st = load_state()
@@ -176,6 +182,11 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
     st.setdefault("startedAt", int(time.time()))
     st["floorId"] = floor_id or "7640"
     st["lastRun"] = int(time.time())
+    st["startedRun"] = int(time.time())
+    st["thisRun"] = 0
+    st["thisRunTarget"] = rounds
+    st["updatedAt"] = int(time.time())
+    save_state(st)
 
     print("刷關：UID %s　模式 %s　本次 %d 輪" % (
         acc.get("uid"), floor_id or "固定(7640+7707)", rounds), flush=True)
@@ -252,18 +263,77 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
             if i % 10 == 0:
                 print("[%d/%d] 金幣累計 %s　經驗累計 %s　%.1f 秒/輪" % (
                     i, rounds, st["coin"], st["exp"], (time.time() - t0) / i), flush=True)
-            if i % 50 == 0:
+                st["updatedAt"] = int(time.time())
+                st["thisRun"] = i
+                st["thisRunTarget"] = rounds
                 save_state(st)
-                git_commit("刷關進度 %d 輪" % st["rounds"])
+                git_commit("刷關進度 %d 輪（本次 %d/%d）" % (st["rounds"], i, rounds))
             time.sleep(0.3)
         except Exception as ex:
             print("[%d] 例外：%s" % (i, str(ex)[:70]), flush=True)
             time.sleep(1.0)
 
+    st["updatedAt"] = int(time.time())
+    st["thisRun"] = 0
+    st["thisRunTarget"] = 0
+    st["finishedAt"] = int(time.time())
     save_state(st)
     git_commit("刷關完成 本次 %d 輪（累計 %d 輪）" % (ok, st["rounds"]))
     print("\n完成：本次成功 %d 輪　累計 %d 輪　金幣 %s　經驗 %s" % (
         ok, st["rounds"], st["coin"], st["exp"]), flush=True)
+    return 0
+
+
+def cmd_import(b64_or_path):
+    """匯入前端解析好的帳號（base64 或檔案路徑）。"""
+    import base64 as _b64
+    raw = None
+    if os.path.isfile(b64_or_path):
+        txt = open(b64_or_path, encoding="utf-8").read().strip()
+    else:
+        txt = (b64_or_path or "").strip()
+    try:
+        raw = _b64.b64decode(txt + "=" * (-len(txt) % 4)).decode("utf-8")
+    except Exception:
+        try:
+            raw = txt
+        except Exception:
+            pass
+    if not raw:
+        print("無法解碼輸入", flush=True)
+        return 1
+    try:
+        info = json.loads(raw)
+    except Exception as ex:
+        print("JSON 解析失敗：%s" % str(ex)[:80], flush=True)
+        return 1
+    if not info.get("uid") or not info.get("session"):
+        print("缺少 uid 或 session", flush=True)
+        return 1
+
+    acc = {
+        "uid": str(info.get("uid")), "session": info.get("session", ""),
+        "jwt": info.get("jwt", ""), "cookie": info.get("cookie", ""),
+        "deviceKey": info.get("deviceKey", ""), "uniqueKey": "",
+        "loginToken": "", "sysInfo": info.get("sysInfo", ""),
+        "cardGuid": info.get("cardGuid", ""),
+        "aaMode": "template",                 # 用 HAR 裡的隊伍
+        "templates": info.get("templates") or {},
+        "level": "", "name": "",
+        "createdAt": int(time.time()),
+    }
+    accs = load_accounts()
+    for i, a in enumerate(accs):
+        if str(a.get("uid")) == acc["uid"]:
+            acc["createdAt"] = a.get("createdAt") or acc["createdAt"]
+            accs[i] = acc
+            break
+    else:
+        accs.append(acc)
+    save_accounts(accs)
+    print("已匯入 UID %s（模板：%s），帳號庫共 %d 筆" % (
+        acc["uid"], ",".join(k for k in acc["templates"] if acc["templates"][k]) or "無",
+        len(accs)), flush=True)
     return 0
 
 
@@ -285,6 +355,8 @@ def main():
         return cmd_open(int(sys.argv[2]) if len(sys.argv) > 2 else 10)
     if cmd == "status":
         return cmd_status()
+    if cmd == "import":
+        return cmd_import(sys.argv[2] if len(sys.argv) > 2 else "")
     if cmd == "farm":
         rounds = int(sys.argv[2]) if len(sys.argv) > 2 else 100
         uid = sys.argv[3] if len(sys.argv) > 3 else None

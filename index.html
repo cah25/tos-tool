@@ -69,6 +69,33 @@
   <div class="sub"><span class="dot"></span>資料來自 data/accounts.json</div>
 
   <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <div style="font-size:14px;font-weight:700">GitHub 存取權杖</div>
+      <span class="tag" id="tk-state">未設定</span>
+    </div>
+    <div class="field">
+      <input type="password" id="tk" placeholder="貼上 ghp_... 或 github_pat_..."
+             style="flex:1;padding:11px 12px;border-radius:10px;font-size:14px;background:var(--surface2);color:var(--text);border:1px solid var(--border)">
+    </div>
+    <button class="btn ghost" id="save-tk">儲存到這台裝置</button>
+    <div class="hint">
+      只存在你這台手機的瀏覽器裡，不會上傳到任何地方。<br>
+      產生方式：GitHub → Settings → Developer settings →
+      Personal access tokens → Tokens (classic) → Generate new token
+      → 勾選 <b>repo</b> → 產生後貼回來。
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <div style="font-size:14px;font-weight:700">執行狀態</div>
+      <a class="link" href="#" id="runs-reload" style="font-size:12.5px">重新整理</a>
+    </div>
+    <div id="runs"><div class="empty">載入中…</div></div>
+    <div class="hint" id="runs-hint"></div>
+  </div>
+
+  <div class="card">
     <div class="row">
       <div class="stat"><div class="k">帳號總數</div><div class="v" id="s-count">-</div></div>
       <div class="stat"><div class="k">魔法石合計</div><div class="v" id="s-dia">-</div></div>
@@ -78,11 +105,21 @@
       <label>開箱數量</label>
       <input type="number" id="n" value="10" min="1" max="50">
     </div>
-    <a class="btn" id="go">▶ 前往開箱（GitHub Actions）</a>
-    <div class="hint">
-      點下去會開啟 Actions 頁面，按右上「Run workflow」，
-      填入數量後執行。約 2 分鐘完成，回來重新整理就有新帳號。
+    <button class="btn" id="go">▶ 開始開箱</button>
+    <div class="hint" id="go-state"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <div style="font-size:14px;font-weight:700">匯入自己的帳號（HAR）</div>
+      <span class="tag" id="har-state">未匯入</span>
     </div>
+    <div class="field">
+      <input type="file" id="har" accept=".har,.json"
+             style="flex:1;font-size:13px;padding:9px;border-radius:10px;background:var(--surface2);color:var(--text);border:1px solid var(--border)">
+    </div>
+    <button class="btn ghost" id="har-go">▶ 解析並加入帳號</button>
+    <div class="hint" id="har-log">選一個你自己抓的 HAR，會在手機上直接解密，只把必要欄位（約 3KB）送上雲端，原始 HAR 不會上傳。</div>
   </div>
 
   <div class="card">
@@ -99,10 +136,10 @@
       <label>這次輪數</label>
       <input type="number" id="fr" value="200" min="1" max="4000">
     </div>
-    <a class="btn ghost" id="gofarm">▶ 前往刷關（GitHub Actions）</a>
+    <button class="btn" id="gofarm">▶ 開始刷關</button>
+    <div class="hint" id="farm-state"></div>
     <div class="hint">
-      每 6 小時會自動接力一次（cron）。手動觸發就點上面按鈕。
-      進度每 50 輪回寫倉庫，中途停掉也不會丟。
+      每 6 小時會自動接力一次（cron）。進度每 50 輪回寫倉庫，中途停掉也不會丟。
     </div>
     <div class="hint" id="farm-last"></div>
   </div>
@@ -121,8 +158,86 @@
   var m = location.pathname.match(/^\/([^\/]+)\//);
   var repo = m ? m[1] : '';
   var user = location.hostname.split('.')[0];
-  document.getElementById('go').href =
-    'https://github.com/' + user + '/' + repo + '/actions/workflows/open.yml';
+  var TOKEN_KEY = 'tos_gh_token';
+
+  function getToken(){ return localStorage.getItem(TOKEN_KEY) || ''; }
+
+  function setTokenState(){
+    var has = !!getToken();
+    document.getElementById('tk-state').textContent = has ? '已設定' : '未設定';
+    document.getElementById('tk-state').style.color = has ? 'var(--ok)' : '';
+    document.getElementById('tk').value = '';
+    document.getElementById('tk').placeholder = has ? '已儲存（重新貼上可更換）' : '貼上 ghp_... 或 github_pat_...';
+  }
+
+  document.getElementById('save-tk').addEventListener('click', function(){
+    var v = document.getElementById('tk').value.trim();
+    if(!v){ 
+      localStorage.removeItem(TOKEN_KEY); setTokenState(); return;
+    }
+    localStorage.setItem(TOKEN_KEY, v);
+    setTokenState();
+  });
+  setTokenState();
+
+  function apiFetch(path, opt){
+    var t = getToken();
+    if(!t) return Promise.reject(new Error('no-token'));
+    opt = opt || {};
+    opt.headers = Object.assign({
+      'Authorization': 'Bearer ' + t,
+      'Accept': 'application/vnd.github+json'
+    }, opt.headers || {});
+    return fetch('https://api.github.com/repos/' + user + '/' + repo + path, opt)
+      .then(function(r){
+        if(r.status === 401 || r.status === 403) throw new Error('token-invalid');
+        if(r.status === 404) throw new Error('repo-not-found');
+        return r;
+      });
+  }
+
+  function dispatch(workflow, inputs, labelEl){
+    if(!getToken()){
+      labelEl.textContent = '請先在上面貼上 GitHub 權杖';
+      labelEl.style.color = 'var(--warn)';
+      return;
+    }
+    labelEl.textContent = '正在送出…';
+    labelEl.style.color = 'var(--muted)';
+    apiFetch('/actions/workflows/' + workflow + '/dispatches', {
+      method: 'POST',
+      body: JSON.stringify({ ref: 'main', inputs: inputs })
+    })
+    .then(function(){
+      labelEl.textContent = '✅ 已送出，雲端執行中…（約 2 分鐘）';
+      labelEl.style.color = 'var(--ok)';
+      setTimeout(load, 90000);
+      setTimeout(load, 150000);
+    })
+    .catch(function(e){
+      var m = {
+        'token-invalid': '權杖無效或權限不足（需要 repo 權限）',
+        'repo-not-found': '找不到倉庫，檢查網址是否正確',
+        'no-token': '請先在上面貼上 GitHub 權杖'
+      }[e.message] || ('失敗：' + e.message);
+      labelEl.textContent = '❌ ' + m;
+      labelEl.style.color = 'var(--danger, #e65d7a)';
+    });
+  }
+
+  document.getElementById('go').addEventListener('click', function(){
+    var n = Math.max(1, Math.min(50, parseInt(document.getElementById('n').value)||10));
+    document.getElementById('n').value = n;
+    dispatch('open.yml', { count: String(n), workers: String(Math.min(n, 15)) },
+             document.getElementById('go-state'));
+  });
+
+  document.getElementById('gofarm').addEventListener('click', function(){
+    var r = Math.max(1, Math.min(4000, parseInt(document.getElementById('fr').value)||200));
+    document.getElementById('fr').value = r;
+    dispatch('farm.yml', { rounds: String(r), uid: '', floor: '' },
+             document.getElementById('farm-state'));
+  });
 
   document.getElementById('n').addEventListener('input', function(){
     var v = Math.max(1, Math.min(50, parseInt(this.value)||10));
@@ -140,8 +255,206 @@
     return (d.getMonth()+1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
-  document.getElementById('gofarm').href =
-    'https://github.com/' + user + '/' + repo + '/actions/workflows/farm.yml';
+  var RUN_LABEL = { 'open.yml': '開箱', 'farm.yml': '刷關' };
+  var STATUS_TEXT = {
+    'queued': '排隊中', 'in_progress': '執行中', 'completed': '已完成',
+    'waiting': '等待中', 'requested': '已送出'
+  };
+
+  function fmtDur(sec){
+    if(sec == null) return '-';
+    if(sec < 60) return sec + 's';
+    var m = Math.floor(sec/60), s2 = sec%60;
+    return m + 'm' + (s2 ? s2 + 's' : '');
+  }
+
+  function loadRuns(){
+    var box = document.getElementById('runs');
+    var hint = document.getElementById('runs-hint');
+    if(!getToken()){
+      box.innerHTML = '<div class="empty">貼上權杖後才能看到執行狀態</div>';
+      hint.textContent = '';
+      return;
+    }
+    apiFetch('/actions/runs?per_page=8')
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        var runs = (d.workflow_runs || []).filter(function(x){
+          return x.name === '開箱' || x.name === '刷關' ||
+                 /open\.yml|farm\.yml/.test(x.path || '');
+        }).slice(0, 6);
+        if(!runs.length){
+          box.innerHTML = '<div class="empty">還沒有執行紀錄</div>';
+          return;
+        }
+        box.innerHTML = runs.map(function(x){
+          var wf = (x.path||'').split('/').pop();
+          var label = RUN_LABEL[wf] || x.name || wf;
+          var st = x.status === 'completed'
+            ? (x.conclusion === 'success' ? '✅ 完成'
+               : x.conclusion === 'cancelled' ? '⏹ 已取消'
+               : '❌ 失敗')
+            : '● ' + (STATUS_TEXT[x.status] || x.status);
+          var color = x.status === 'completed'
+            ? (x.conclusion === 'success' ? 'var(--ok)' : 'var(--danger, #e65d7a)')
+            : 'var(--warn)';
+          var started = x.run_started_at ? new Date(x.run_started_at) : null;
+          var ago = started ? Math.floor((Date.now() - started.getTime())/1000) : null;
+          var inputTxt = '';
+          return '<div class="acc">' +
+            '<div class="top"><span class="uid">' + label + ' #' + x.run_number + '</span>' +
+            '<span class="lv" style="color:' + color + '">' + st + '</span></div>' +
+            '<div class="meta"><span>' + fmtDate(Math.floor((started?started.getTime():Date.now())/1000)) + '</span>' +
+            (x.status === 'in_progress' && ago != null ? '<span>已跑 ' + fmtDur(ago) + '</span>' : '') +
+            '</div></div>';
+        }).join('');
+        var active = runs.filter(function(x){ return x.status !== 'completed'; });
+        hint.textContent = active.length ? '有任務正在執行，這頁每 20 秒自動更新' : '目前沒有任務在跑';
+      })
+      .catch(function(e){
+        box.innerHTML = '<div class="empty">' +
+          (e.message === 'token-invalid' ? '權杖無效或權限不足' : '讀取失敗：' + e.message) +
+          '</div>';
+      });
+  }
+
+  document.getElementById('runs-reload').addEventListener('click', function(e){
+    e.preventDefault(); loadRuns();
+  });
+
+  // ── 前端 HAR 解析：AES 解密後只取必要欄位 ──
+  var AES_KEY_STR = 'HAZVcLtQVWba4VDAB5iv3Wv5px0SZ3uu';
+  var AES_KEY = null;
+
+  function getKey(){
+    if(AES_KEY) return Promise.resolve(AES_KEY);
+    var bytes = new Uint8Array(AES_KEY_STR.split('').map(function(c){ return c.charCodeAt(0); }));
+    return crypto.subtle.importKey('raw', bytes, { name: 'AES-CBC' }, false, ['decrypt'])
+      .then(function(k){ AES_KEY = k; return k; });
+  }
+
+  function b64ToBytes(b64){
+    var bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
+    var out = new Uint8Array(bin.length);
+    for(var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function decryptHead(headEncoded){
+    return getKey().then(function(key){
+      var raw = b64ToBytes(decodeURIComponent(headEncoded));
+      var iv = raw.slice(0, 16);
+      var ct = raw.slice(48);
+      return crypto.subtle.decrypt({ name: 'AES-CBC', iv: iv }, key, ct);
+    }).then(function(buf){
+      return JSON.parse(new TextDecoder().decode(buf));
+    });
+  }
+
+  function pickParam(url, name){
+    var m = url.match(new RegExp('[?&]' + name + '=([^&]+)'));
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+
+  function parseHar(har){
+    var entries = (har && har.log && har.log.entries) || [];
+    if(!entries.length) throw new Error('HAR 沒有任何請求');
+    var api = entries.filter(function(e){
+      return (e.request && e.request.url || '').indexOf('/api/') >= 0;
+    });
+    if(!api.length) throw new Error('HAR 裡沒有遊戲 API 請求');
+
+    var uid = '', deviceKey = '', jwt = '', cookie = '';
+    var tasks = [];
+    var templates = {};
+    var cardGuid = '';
+
+    api.forEach(function(e){
+      var url = e.request.url || '';
+      if(!uid) uid = pickParam(url, 'uid');
+      if(!deviceKey) deviceKey = pickParam(url, 'deviceKey');
+      if(!jwt) jwt = pickParam(url, 'token');
+      if(!cookie){
+        var hs = (e.request.headers || []);
+        for(var i = 0; i < hs.length; i++){
+          if((hs[i].name || '').toLowerCase() === 'cookie'){ cookie = hs[i].value || ''; break; }
+        }
+      }
+      var body = (e.request.postData && e.request.postData.text) || '';
+      var hm = body.match(/head=([^&\n]+)/);
+      var resp = (e.response && e.response.content && e.response.content.text) || '';
+      if(!cardGuid && resp){
+        var cg = resp.match(/"cardGuid":"([a-f0-9]{24})"/);
+        if(cg) cardGuid = cg[1];
+      }
+      if(!hm) return;
+      var isEnter = /\/floor\/enter/.test(url);
+      var isComp = /v2\/floor\/complete/.test(url);
+      var isStory = /v2\/floor\/story\/complete/.test(url);
+      if(!(isEnter || isComp || isStory)) return;
+      tasks.push(decryptHead(hm[1]).then(function(plain){
+        if(isEnter && !templates.enter && String(plain.floorId) === '7640') templates.enter = plain;
+        if(isComp && !templates.complete && String(plain.floorId) === '7640') templates.complete = plain;
+        if(isStory && !templates.story_complete) templates.story_complete = plain;
+        if(plain.session) uid = uid || String(plain.uid || '');
+        if(plain.session) deviceKey = deviceKey || plain.deviceKey || '';
+      }).catch(function(){}));
+    });
+
+    return Promise.all(tasks).then(function(){
+      var session = '';
+      // 再掃一次拿 session（解密結果已在 templates 裡）
+      ['enter', 'complete', 'story_complete'].forEach(function(k){
+        if(!session && templates[k] && templates[k].session) session = templates[k].session;
+      });
+      if(!uid) throw new Error('找不到 UID');
+      if(!session) throw new Error('解密失敗，找不到 session（HAR 裡要有進關或完成請求）');
+      var info = { uid: uid, session: session, jwt: jwt, cookie: cookie,
+                   deviceKey: deviceKey, cardGuid: cardGuid,
+                   templates: templates };
+      return info;
+    });
+  }
+
+  document.getElementById('har-go').addEventListener('click', function(){
+    var f = document.getElementById('har').files[0];
+    var log = document.getElementById('har-log');
+    var tag = document.getElementById('har-state');
+    if(!f){ log.textContent = '請先選一個 HAR 檔'; return; }
+    log.textContent = '讀取中…';
+    log.style.color = 'var(--muted)';
+    var reader = new FileReader();
+    reader.onload = function(){
+      var har;
+      try { har = JSON.parse(reader.result); }
+      catch(e){ log.textContent = '❌ 檔案不是有效的 HAR'; return; }
+      log.textContent = '解析與解密中…';
+      parseHar(har).then(function(info){
+        var payload = btoa(unescape(encodeURIComponent(JSON.stringify(info))));
+        if(payload.length > 60000){
+          log.textContent = '❌ 資料太大（' + Math.round(payload.length/1024) + 'KB）';
+          return;
+        }
+        log.textContent = '✅ 解析成功 UID ' + info.uid + '，送出中…';
+        tag.textContent = '已解析';
+        tag.style.color = 'var(--ok)';
+        return apiFetch('/actions/workflows/har.yml/dispatches', {
+          method: 'POST',
+          body: JSON.stringify({ ref: 'main', inputs: { data: payload } })
+        }).then(function(){
+          log.textContent = '✅ 已加入 UID ' + info.uid + '，雲端寫入帳號庫中…';
+          log.style.color = 'var(--ok)';
+          setTimeout(load, 25000);
+          setTimeout(loadRuns, 3000);
+        });
+      }).catch(function(e){
+        log.textContent = '❌ ' + e.message;
+        log.style.color = 'var(--danger, #e65d7a)';
+      });
+    };
+    reader.onerror = function(){ log.textContent = '❌ 讀取檔案失敗'; };
+    reader.readAsText(f);
+  });
 
   function loadFarm(){
     fetch('data/farm_state.json?t=' + Date.now())
@@ -154,8 +467,13 @@
           (st.exp || 0).toLocaleString();
         document.getElementById('farm-mode').textContent =
           st.floorId === '7640' ? '固定 7640+7707' : ('自訂 ' + (st.floorId || '-'));
+        var cur = '';
+        if(st.thisRunTarget){
+          cur = '　本次進度 ' + (st.thisRun||0) + ' / ' + st.thisRunTarget;
+        }
         document.getElementById('farm-last').textContent =
-          st.lastRun ? ('上次執行：' + fmtDate(st.lastRun) + '　帳號 UID ' + (st.uid || '-')) : '';
+          (st.updatedAt ? ('進度更新：' + fmtDate(st.updatedAt)) : '') +
+          (st.uid ? ('　帳號 UID ' + st.uid) : '') + cur;
       })
       .catch(function(){});
   }
@@ -198,6 +516,8 @@
   }
   load();
   loadFarm();
+  loadRuns();
+  setInterval(function(){ loadRuns(); loadFarm(); }, 20000);
 })();
 </script>
 </body>
