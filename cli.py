@@ -194,10 +194,16 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
     st["updatedAt"] = int(time.time())
     st.pop("finishedAt", None)
     st.pop("lastError", None)
+    st["lastLog"] = ["[啟動] UID %s，目標 %d 輪" % (acc.get("uid"), rounds)]
     save_state(st)
 
     print("刷關：UID %s　模式 %s　本次 %d 輪" % (
         acc.get("uid"), floor_id or "固定(7640+7707)", rounds), flush=True)
+
+    def _rec(msg):
+        """把關鍵訊息寫進 state，讓網頁看得到。"""
+        st["lastLog"] = (st.get("lastLog") or [])[-4:] + [msg]
+        st["updatedAt"] = int(time.time())
 
     ok = 0
     t0 = time.time()
@@ -220,6 +226,7 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
             if not m:
                 em = str(r.json().get("errorMessage", ""))
                 print("[%d] 進關失敗：%s" % (i, em[:50]), flush=True)
+                _rec("[%d] 進關失敗：%s" % (i, em[:60]))
                 if "Not enough stamina" in em:
                     # 吃魔法石回體（新號開箱後有 197 顆）
                     try:
@@ -230,9 +237,11 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
                             time.sleep(1.0)
                             continue
                         print("　回體失敗：%s" % str(jj.get("errorMessage", ""))[:50], flush=True)
+                        _rec("回體失敗：%s" % str(jj.get("errorMessage", ""))[:60])
                     except Exception as e2:
                         print("　回體異常：%s" % str(e2)[:50], flush=True)
                     print("　體力不足且回體失敗，結束", flush=True)
+                    _rec("體力不足且回體失敗，結束")
                     break
                 time.sleep(1.0)
                 continue
@@ -250,6 +259,7 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
             j2 = r2.json()
             if j2.get("respond") != 1:
                 print("[%d] 完成失敗：%s" % (i, str(j2.get("errorMessage", ""))[:50]), flush=True)
+                _rec("[%d] 完成失敗：%s" % (i, str(j2.get("errorMessage", ""))[:60]))
                 time.sleep(1.0)
                 continue
             mc = re.search(r'"coinGain":(\d+)', t)
@@ -282,13 +292,16 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
             time.sleep(0.3)
         except Exception as ex:
             print("[%d] 例外：%s" % (i, str(ex)[:70]), flush=True)
+            _rec("[%d] 例外：%s" % (i, str(ex)[:70]))
             time.sleep(1.0)
 
     st["updatedAt"] = int(time.time())
     st["thisRun"] = 0
     st["thisRunTarget"] = 0
     st["finishedAt"] = int(time.time())
-    st.pop("lastError", None)
+    st["lastLog"] = (st.get("lastLog") or [])[-4:] + [
+        "[結束] 成功 %d / %d 輪，累計 %d 輪" % (ok, rounds, st["rounds"])]
+    save_state(st)
     save_state(st)
     git_commit("刷關完成 本次 %d 輪（累計 %d 輪）" % (ok, st["rounds"]))
     print("\n完成：本次成功 %d 輪　累計 %d 輪　金幣 %s　經驗 %s" % (
