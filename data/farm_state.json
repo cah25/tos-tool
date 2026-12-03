@@ -1,20 +1,21 @@
 {
   "uid": "1036152774",
-  "rounds": 0,
-  "coin": 0,
-  "exp": 0,
+  "rounds": 1,
+  "coin": 6787,
+  "exp": 4950,
   "floorId": "7640",
-  "lastRun": 1796319948,
+  "lastRun": 1796320140,
   "startedAt": 0,
-  "startedRun": 1796319948,
+  "startedRun": 1796320140,
   "thisRun": 0,
   "thisRunTarget": 0,
-  "updatedAt": 1796319950,
+  "updatedAt": 1796320145,
   "lastLog": [
     "[啟動] UID 1036152774，目標 1 輪",
     "helper uid=0 card=362771|2771|7000000|99|15|",
-    "[1] 進關失敗：Invalid floor（floorId= team=0/5）",
-    "[結束] 成功 0 / 1 輪，累計 0 輪"
+    "[結束] 成功 1 / 1 輪，累計 1 輪"
   ],
-  "finishedAt": 1796319950
+  "speed": 4.03,
+  "thisCoin": 0,
+  "finishedAt": 1796320145
 }
