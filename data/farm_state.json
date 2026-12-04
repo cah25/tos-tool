@@ -1,23 +1,23 @@
 {
   "uid": "1036152774",
-  "rounds": 360,
-  "coin": 2854940,
-  "exp": 1782000,
+  "rounds": 760,
+  "coin": 5737391,
+  "exp": 3762000,
   "floorId": "7640",
-  "lastRun": 1796376988,
+  "lastRun": 1796416881,
   "startedAt": 0,
-  "startedRun": 1796376988,
+  "startedRun": 1796416881,
   "thisRun": 0,
   "thisRunTarget": 0,
-  "updatedAt": 1796378718,
+  "updatedAt": 1796418844,
   "lastLog": [
     "helper uid=0 card=362771|2771|7000000|99|15|",
     "helper uid=0 card=362771|2771|7000000|99|15|",
     "helper uid=0 card=362771|2771|7000000|99|15|",
     "helper uid=0 card=362771|2771|7000000|99|15|",
-    "[結束] 成功 354 / 400 輪，累計 360 輪"
+    "[結束] 成功 400 / 400 輪，累計 760 輪"
   ],
-  "speed": 4.32,
+  "speed": 4.91,
   "thisCoin": 0,
-  "finishedAt": 1796378718
+  "finishedAt": 1796418844
 }
