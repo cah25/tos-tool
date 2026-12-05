@@ -67,7 +67,7 @@
 <body>
 <div class="wrap">
   <h1>♡ 神魔之塔 · 雲端帳號看板</h1>
-  <div class="sub"><span class="dot"></span>資料來自 data/accounts.json　<span id="ver" style="color:var(--accent2)">v4.8</span></div>
+  <div class="sub"><span class="dot"></span>資料來自 data/accounts.json　<span id="ver" style="color:var(--accent2)">v9.8</span></div>
 
   <div class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
@@ -159,6 +159,50 @@
       <label>這次輪數</label>
       <input type="number" id="fr" value="200" min="1" max="4000">
     </div>
+    <div class="row" style="margin-top:8px;gap:8px">
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">回體方式</div>
+        <select id="f-recover" style="width:100%;padding:8px;border-radius:8px;
+                background:#161221;color:#e8e0f0;border:1px solid var(--border)">
+          <option value="diamond">魔法石</option>
+          <option value="item">體力罐（100001）</option>
+          <option value="none">不回體</option>
+        </select>
+      </div>
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">關卡波數（0=自動）</div>
+        <input type="number" id="f-waves" value="0" min="0" max="10" style="width:100%">
+      </div>
+    </div>
+    <div class="row" style="margin-top:8px;gap:8px">
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">刷完後處理</div>
+        <select id="f-post" style="width:100%;padding:8px;border-radius:8px;
+                background:#161221;color:#e8e0f0;border:1px solid var(--border)">
+          <option value="none">不做</option>
+          <option value="donate_leave">魔法石捐完→退會</option>
+          <option value="leave">魔法石→退會</option>
+          <option value="rounds_donate_leave">指定輪數→捐完→退會</option>
+        </select>
+      </div>
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">公會 ID</div>
+        <input type="text" id="f-guild" placeholder="留空=不捐" style="width:100%">
+      </div>
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">捐獻金額（黃金×1000）</div>
+        <select id="f-tier" style="width:100%;padding:8px;border-radius:8px;
+                background:#161221;color:#e8e0f0;border:1px solid var(--border)">
+          <option value="100000">100 黃金（10 萬）</option>
+          <option value="200000">200 黃金（20 萬）</option>
+          <option value="500000">500 黃金（50 萬）</option>
+          <option value="1000000">1000 黃金（100 萬）</option>
+          <option value="10000000">10000 黃金（1000 萬）</option>
+          <option value="20000000">20000 黃金（2000 萬）</option>
+          <option value="50000000" selected>50000 黃金（5000 萬）</option>
+        </select>
+      </div>
+    </div>
     <div class="hint" id="pick-info" style="margin-top:10px"></div>
     <div style="display:flex;gap:8px;margin-top:10px">
       <button class="btn" id="gofarm" style="flex:2;margin:0">▶ 開始刷關</button>
@@ -178,6 +222,89 @@
          font-size:11.5px;line-height:1.7;color:#c9bcd9;white-space:pre-wrap;
          word-break:break-all;max-height:180px;overflow:auto"></pre>
     <div class="hint" id="farm-last"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div style="font-size:14px;font-weight:700">章節統整</div>
+      <span class="tag" id="ch-state">-</span>
+    </div>
+    <div class="hint" style="margin-top:8px">
+      <a class="link" href="#" id="ch-load">① 載入章節列表</a>
+      　（需要帳號已登入，會呼叫 login 抓 floorList）
+    </div>
+    <div id="ch-list" style="margin-top:10px;max-height:220px;overflow:auto;
+         border:1px solid var(--border);border-radius:10px;padding:8px;
+         background:#161221;font-size:12.5px;line-height:1.9">
+      <div class="hint" style="margin:0">尚未載入</div>
+    </div>
+    <div class="row" style="margin-top:10px;gap:8px">
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">輪數</div>
+        <input type="number" id="ch-rounds" value="10" min="1" max="4000" style="width:100%">
+      </div>
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">回體方式</div>
+        <select id="ch-recover" style="width:100%;padding:8px;border-radius:8px;
+                background:#161221;color:#e8e0f0;border:1px solid var(--border)">
+          <option value="diamond">魔法石</option>
+          <option value="item">體力罐</option>
+          <option value="none">不回體</option>
+        </select>
+      </div>
+    </div>
+    <button class="btn" id="gochapters" style="width:100%;margin-top:10px">▶ 執行選取章節</button>
+    <div class="hint" id="ch-hint">
+      勾選章節後執行，每一輪會把勾選章節內的所有關卡各打一次。
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div style="font-size:14px;font-weight:700">公會捐獻</div>
+      <span class="tag" id="don-state">-</span>
+    </div>
+    <div class="row" style="margin-top:10px;gap:8px">
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">公會 ID</div>
+        <input type="text" id="don-guild" placeholder="156490" style="width:100%">
+      </div>
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">捐獻金額</div>
+        <select id="don-tier" style="width:100%;padding:8px;border-radius:8px;
+                background:#161221;color:#e8e0f0;border:1px solid var(--border)">
+          <option value="100000">100 黃金（10 萬）</option>
+          <option value="200000">200 黃金（20 萬）</option>
+          <option value="500000">500 黃金（50 萬）</option>
+          <option value="1000000">1000 黃金（100 萬）</option>
+          <option value="10000000">10000 黃金（1000 萬）</option>
+          <option value="20000000">20000 黃金（2000 萬）</option>
+          <option value="50000000" selected>50000 黃金（5000 萬）</option>
+        </select>
+      </div>
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">模式</div>
+        <select id="don-mode" style="width:100%;padding:8px;border-radius:8px;
+                background:#161221;color:#e8e0f0;border:1px solid var(--border)">
+          <option value="all">捐到不能捐</option>
+          <option value="once">只捐一次</option>
+        </select>
+      </div>
+    </div>
+    <div class="hint" style="margin-top:8px">
+      <label><input type="checkbox" id="don-leave"> 捐完自動退出公會</label>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="btn" id="godo" style="flex:2;margin:0">▶ 捐獻</button>
+      <button class="btn ghost" id="goleave" style="flex:1;margin:0">退公會</button>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn ghost" id="gojoin" style="flex:1;margin:0">申請加入</button>
+      <button class="btn ghost" id="goguild" style="flex:1;margin:0">查公會狀態</button>
+    </div>
+    <div class="hint" id="don-hint">
+      用「帳號清單」裡選中的那個帳號（點一下選取）。服務端一次處理一個帳號。
+    </div>
   </div>
 
   <div class="card">
@@ -392,8 +519,100 @@
     var r = Math.max(1, Math.min(4000, parseInt(document.getElementById('fr').value)||200));
     document.getElementById('fr').value = r;
     var uid = localStorage.getItem('tos_pick_uid') || '';
-    dispatch('farm.yml', { rounds: String(r), uid: uid, floor: '' },
+    var _rec = (document.getElementById('f-recover')||{}).value || 'diamond';
+    var _wv  = (document.getElementById('f-waves')||{}).value || '0';
+    var _post= (document.getElementById('f-post')||{}).value || 'none';
+    var _gid = (document.getElementById('f-guild')||{}).value || '';
+    var _tier= (document.getElementById('f-tier')||{}).value || '50000000';
+    var _leave = (_post === 'donate_leave' || _post === 'rounds_donate_leave' || _post === 'leave') ? 'yes' : 'no';
+    dispatch('farm.yml', { rounds: String(r), uid: uid, floor: '',
+                           recover: _rec, waves: String(_wv),
+                           guild: _gid, donate_tier: _tier,
+                           post_action: _post, leave_after: _leave },
              document.getElementById('farm-state'));
+  });
+
+  function _donArgs(){
+    var gid = (document.getElementById('don-guild').value||'').trim();
+    if(!gid){ alert('請先填公會 ID'); return null; }
+    return {
+      uid: localStorage.getItem('tos_pick_uid') || '',
+      guild: gid,
+      tier: document.getElementById('don-tier').value,
+      mode: document.getElementById('don-mode').value,
+      leave_after: document.getElementById('don-leave').checked ? 'yes' : 'no'
+    };
+  }
+
+  document.getElementById('godo').addEventListener('click', function(){
+    var a = _donArgs(); if(!a) return;
+    dispatch('donate.yml', a, document.getElementById('don-state'));
+  });
+
+  document.getElementById('goleave').addEventListener('click', function(){
+    var a = _donArgs(); if(!a) return;
+    dispatch('donate.yml', { uid: a.uid, guild: a.guild, tier: '100000',
+                             mode: 'once', leave_after: 'yes' },
+             document.getElementById('don-state'));
+  });
+
+  document.getElementById('gojoin').addEventListener('click', function(){
+    var a = _donArgs(); if(!a) return;
+    dispatch('join.yml', { uid: a.uid, guild: a.guild },
+             document.getElementById('don-state'));
+  });
+
+  document.getElementById('goguild').addEventListener('click', function(){
+    var a = _donArgs(); if(!a) return;
+    dispatch('guild.yml', { uid: a.uid, guild: a.guild },
+             document.getElementById('don-state'));
+  });
+
+  // ── 章節統整 ──
+  var CH_DATA = [];
+  document.getElementById('ch-load').addEventListener('click', function(e){
+    e.preventDefault();
+    var out = document.getElementById('ch-state');
+    out.textContent = '載入中…';
+    out.style.color = 'var(--muted)';
+    fetch('data/chapters.json?t=' + Date.now())
+      .then(function(r){ return r.ok ? r.json() : []; })
+      .then(function(list){
+        CH_DATA = list || [];
+        var box = document.getElementById('ch-list');
+        if(!CH_DATA.length){
+          box.innerHTML = '<div class="hint" style="margin:0">還沒有章節資料。' +
+            '先在 Actions 跑一次「章節統整」workflow 產生 data/chapters.json。</div>';
+          out.textContent = '無資料'; out.style.color = 'var(--warn)';
+          return;
+        }
+        box.innerHTML = CH_DATA.map(function(c, i){
+          return '<label style="display:block;cursor:pointer">' +
+            '<input type="checkbox" class="chk" data-stage="' + c.stage + '"> ' +
+            '<b>' + c.name + '</b>' +
+            ' <span style="color:var(--muted)">' + c.floors.length + ' 關 · 體力 ' + c.stamina + '</span>' +
+            '</label>';
+        }).join('');
+        out.textContent = CH_DATA.length + ' 個章節';
+        out.style.color = 'var(--ok)';
+      })
+      .catch(function(){
+        out.textContent = '載入失敗'; out.style.color = 'var(--warn)';
+      });
+  });
+
+  document.getElementById('gochapters').addEventListener('click', function(){
+    var stages = [];
+    document.querySelectorAll('#ch-list .chk').forEach(function(el){
+      if(el.checked) stages.push(el.getAttribute('data-stage'));
+    });
+    if(!stages.length){ alert('請先勾選章節'); return; }
+    var r = Math.max(1, Math.min(4000, parseInt(document.getElementById('ch-rounds').value)||10));
+    var rec = document.getElementById('ch-recover').value;
+    dispatch('chapters.yml', {
+      rounds: String(r), stages: stages.join(','),
+      uid: localStorage.getItem('tos_pick_uid') || '', recover: rec
+    }, document.getElementById('ch-state'));
   });
 
   document.getElementById('n').addEventListener('input', function(){

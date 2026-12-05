@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""神魔之塔 雲端工具 — 命令列入口（GitHub Actions 用）
+"""神魔之塔 雲端工具 v9.8 — 命令列入口（GitHub Actions 用）
 
 用法:
   python3 cli.py open <數量>                              開箱 N 個帳號（自動申請公會，若設了 GUILD_ID）
@@ -17,6 +17,8 @@
   python3 cli.py leave [uid]                              退公會
   python3 cli.py join [uid]                               申請加入公會
   python3 cli.py guild [uid]                              查詢目前是否在目標公會
+  python3 cli.py chapters                                 列出所有章節（含關卡數與體力）
+  python3 cli.py fch <輪數> <章節1,章節2> [uid] [recover]   章節模式刷關（每輪打所有勾選關卡）
   python3 cli.py status                                   列出帳號
   python3 cli.py import <HAR 路徑或 base64>               匯入帳號
   python3 cli.py probe [uid]                              探測帳號狀態
@@ -27,6 +29,7 @@
 """
 import sys, os, json, glob, time, shutil, subprocess, re
 
+SERVER_VERSION = "v9.8"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.join(HERE, "tos_core.py")
 DATA = os.path.join(HERE, "data", "accounts.json")
@@ -620,6 +623,57 @@ def cmd_guild(cfg, uid=None):
     return 0
 
 
+def cmd_chapters():
+    """列出所有章節（供選擇要刷的章節）。"""
+    core = import_core()
+    accs = load_accounts()
+    if not accs:
+        print("帳號庫是空的", flush=True)
+        return 1
+    core["apply_account"](accs[-1])
+    try:
+        core["relogin"]()
+    except Exception:
+        pass
+    if not core.get("load_floor_table", lambda: False)():
+        print("載入關卡表失敗", flush=True)
+        return 1
+    chs = core["build_chapters"]()
+    print("章節總數：%d" % len(chs), flush=True)
+    for c in chs:
+        print("  %-6s %-24s %2d 關  體力 %3d  %s" % (
+            c["stage"], c["name"][:22], len(c["floors"]), c["stamina"],
+            " ".join(str(f[0]) for f in c["floors"][:6]) + ("…" if len(c["floors"]) > 6 else "")))
+    return 0
+
+
+def cmd_farm_chapters(rounds, stages, uid=None, recover="diamond"):
+    """章節模式：每輪把勾選章節的所有關卡各打一次。"""
+    core = import_core()
+    acc = pick_account(load_accounts(), uid)
+    if not acc:
+        print("帳號庫是空的", flush=True)
+        return 1
+    core["apply_account"](acc)
+    try:
+        core["relogin"]()
+    except Exception:
+        pass
+    if not core["load_floor_table"]():
+        print("載入關卡表失敗", flush=True)
+        return 1
+    fl = core["floors_of_chapters"](list(stages))
+    if not fl:
+        print("找不到章節 %s 的關卡" % ",".join(list(stages)), flush=True)
+        return 1
+    print("章節模式：%d 關 × %d 輪（回體 %s）" % (len(fl), rounds, recover), flush=True)
+    res = core["farm_account"](acc.get("uid"), rounds, None, 0,
+                               floors_list=[x["fid"] for x in fl],
+                               until_no_diamond=(recover == "none"))
+    print("結果：%s" % json.dumps(res, ensure_ascii=False)[:200], flush=True)
+    return 0 if res.get("ok") else 1
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -646,6 +700,15 @@ def main():
         if not recover or not str(recover).strip():
             recover = "diamond"
         return cmd_farm(rounds, uid, floor_id, waves, recover)
+    if cmd == "chapters":
+        return cmd_chapters()
+    if cmd == "fch":
+        rounds = int(sys.argv[2]) if len(sys.argv) > 2 else 10
+        stages = (sys.argv[3] if len(sys.argv) > 3 else "").split(",")
+        stages = [x.strip() for x in stages if x.strip()]
+        uid = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4].strip() else None
+        recover = sys.argv[5] if len(sys.argv) > 5 else "diamond"
+        return cmd_farm_chapters(rounds, stages, uid, recover)
     if cmd in ("donate", "leave", "join", "guild"):
         cfg = load_cfg()
         uid = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2].strip() not in ("", "-") else None

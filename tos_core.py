@@ -1619,6 +1619,42 @@ def farm_account(uid, rounds, floor_id=None, waves=0, floors_list=None, stop=Non
             "stamina": stamina_now[0], "diamond": _dia_left[0], "error": ""}
 
 
+def build_chapters():
+    """由 FLOOR_TABLE 建立章節清單（按 stage 分組，含體力與波數）。
+    回傳 [{"stage","name","floors":[(fid,waves,stamina),...],"stamina"}]"""
+    grp = {}
+    for fid, v in FLOOR_TABLE.items():
+        st = str(v.get("stage", "") or "").strip()
+        if not st:
+            continue
+        grp.setdefault(st, []).append((int(fid), v))
+    out = []
+    for st, items in grp.items():
+        items.sort(key=lambda x: x[0])
+        nm = re.sub(r"\s*-\s*\d+$", "", str(items[0][1].get("name", "") or ""))
+        total = sum(int(v.get("stamina") or 0) for _, v in items)
+        out.append({
+            "stage": st,
+            "name": nm or ("章節" + st),
+            "floors": [(f, int(v.get("waves") or 4), int(v.get("stamina") or 0)) for f, v in items],
+            "stamina": total,
+        })
+    out.sort(key=lambda c: (0, int(c["stage"])) if c["stage"].isdigit() else (1, c["stage"]))
+    return out
+
+
+def floors_of_chapters(stages):
+    """把勾選的章節展開成 floorId 清單（章節模式下每輪把這些關卡各打一次）。"""
+    want = set(str(x) for x in stages)
+    out = []
+    for c in build_chapters():
+        if c["stage"] in want:
+            for fid, wv, sta in c["floors"]:
+                out.append({"fid": str(fid), "waves": wv, "stamina": sta,
+                            "chapter": c["name"]})
+    return out
+
+
 class TOSBot:
     """GUI 與工作執行緒控制器；網路請求流程維持原版。"""
 
