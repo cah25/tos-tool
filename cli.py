@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""神魔之塔 雲端工具 v9.8 — 命令列入口（GitHub Actions 用）
+"""神魔之塔 雲端工具 v9.9 — 命令列入口（GitHub Actions 用）
 
 用法:
   python3 cli.py open <數量>                              開箱 N 個帳號（自動申請公會，若設了 GUILD_ID）
@@ -17,8 +17,12 @@
   python3 cli.py leave [uid]                              退公會
   python3 cli.py join [uid]                               申請加入公會
   python3 cli.py guild [uid]                              查詢目前是否在目標公會
+  python3 cli.py floors [章節stage]                       列出所有關卡 ID（含體力與波數）
   python3 cli.py chapters                                 列出所有章節（含關卡數與體力）
   python3 cli.py fch <輪數> <章節1,章節2> [uid] [recover]   章節模式刷關（每輪打所有勾選關卡）
+  python3 cli.py logs [farm|fail]                         顯示日誌
+  python3 cli.py delete <uid>                             刪除指定帳號
+  python3 cli.py delete fail                              清除失敗帳號
   python3 cli.py status                                   列出帳號
   python3 cli.py import <HAR 路徑或 base64>               匯入帳號
   python3 cli.py probe [uid]                              探測帳號狀態
@@ -29,7 +33,7 @@
 """
 import sys, os, json, glob, time, shutil, subprocess, re
 
-SERVER_VERSION = "v9.8"
+SERVER_VERSION = "v9.9"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.join(HERE, "tos_core.py")
 DATA = os.path.join(HERE, "data", "accounts.json")
@@ -623,6 +627,81 @@ def cmd_guild(cfg, uid=None):
     return 0
 
 
+def cmd_delete(uid=None, only_failed=False):
+    """刪除帳號（only_failed=True 只刪失敗紀錄）。"""
+    accs = load_accounts()
+    if not accs:
+        print("帳號庫是空的", flush=True)
+        return 1
+    if only_failed:
+        before = len(accs)
+        keep = [a for a in accs if not a.get("failed")]
+        save_accounts(keep)
+        print("已清除 %d 筆失敗帳號，剩 %d 筆" % (before - len(keep), len(keep)), flush=True)
+        return 0
+    if not uid:
+        print("請指定 UID", flush=True)
+        return 1
+    keep = [a for a in accs if str(a.get("uid")) != str(uid)]
+    if len(keep) == len(accs):
+        print("找不到 UID %s" % uid, flush=True)
+        return 1
+    save_accounts(keep)
+    print("已刪除 UID %s，剩 %d 筆" % (uid, len(keep)), flush=True)
+    return 0
+
+
+def cmd_logs(which="farm"):
+    """顯示日誌（farm = 刷關進度 / fail = 失敗紀錄）。"""
+    if which == "fail":
+        accs = load_accounts()
+        bad = [a for a in accs if a.get("failed")]
+        print("失敗帳號：%d 筆" % len(bad), flush=True)
+        for a in bad:
+            print("  UID %-12s %s" % (a.get("uid"), str(a.get("failReason") or "")[:70]), flush=True)
+        return 0
+    st = load_state()
+    print("UID %s　輪數 %s　金幣 %s　經驗 %s" % (
+        st.get("uid"), st.get("rounds"), st.get("coin"), st.get("exp")), flush=True)
+    print("本次：%s / %s 輪　金幣 %s　經驗 %s" % (
+        st.get("thisRun"), st.get("thisRunTarget"), st.get("thisCoin"), st.get("thisExp")), flush=True)
+    print("最後更新：%s" % st.get("updatedAt"), flush=True)
+    for line in (st.get("lastLog") or [])[-25:]:
+        print("  " + str(line)[:100], flush=True)
+    return 0
+
+
+def cmd_floors(stage_filter=None):
+    """列出所有關卡（floorId / 名稱 / 章節 / 體力 / 波數）。"""
+    core = import_core()
+    accs = load_accounts()
+    if not accs:
+        print("帳號庫是空的", flush=True)
+        return 1
+    core["apply_account"](accs[-1])
+    try:
+        core["relogin"]()
+    except Exception:
+        pass
+    if not core["load_floor_table"]():
+        print("載入關卡表失敗", flush=True)
+        return 1
+    ft = core["FLOOR_TABLE"]
+    rows = []
+    for fid, v in ft.items():
+        st = str(v.get("stage", "") or "")
+        if stage_filter and st != str(stage_filter):
+            continue
+        rows.append((int(fid), st, str(v.get("name", "") or ""),
+                     int(v.get("stamina") or 0), int(v.get("waves") or 0)))
+    rows.sort(key=lambda x: (x[1], x[0]))
+    print("關卡總數：%d" % len(rows), flush=True)
+    print("%-8s %-12s %-26s %4s %4s" % ("floorId", "章節", "名稱", "體力", "波數"), flush=True)
+    for fid, st, nm, sta, wv in rows:
+        print("%-8d %-12s %-26s %4d %4d" % (fid, st, nm[:24], sta, wv), flush=True)
+    return 0
+
+
 def cmd_chapters():
     """列出所有章節（供選擇要刷的章節）。"""
     core = import_core()
@@ -700,6 +779,14 @@ def main():
         if not recover or not str(recover).strip():
             recover = "diamond"
         return cmd_farm(rounds, uid, floor_id, waves, recover)
+    if cmd == "delete":
+        if len(sys.argv) > 2 and sys.argv[2] in ("fail", "failed"):
+            return cmd_delete(only_failed=True)
+        return cmd_delete(sys.argv[2] if len(sys.argv) > 2 else None)
+    if cmd == "logs":
+        return cmd_logs(sys.argv[2] if len(sys.argv) > 2 else "farm")
+    if cmd == "floors":
+        return cmd_floors(sys.argv[2] if len(sys.argv) > 2 and sys.argv[2].strip() else None)
     if cmd == "chapters":
         return cmd_chapters()
     if cmd == "fch":

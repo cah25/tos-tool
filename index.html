@@ -67,7 +67,7 @@
 <body>
 <div class="wrap">
   <h1>♡ 神魔之塔 · 雲端帳號看板</h1>
-  <div class="sub"><span class="dot"></span>資料來自 data/accounts.json　<span id="ver" style="color:var(--accent2)">v9.8</span></div>
+  <div class="sub"><span class="dot"></span>資料來自 data/accounts.json　<span id="ver" style="color:var(--accent2)">v9.9</span></div>
 
   <div class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
@@ -161,6 +161,19 @@
     </div>
     <div class="row" style="margin-top:8px;gap:8px">
       <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">自訂關卡 ID（留空=固定模式 7640+7707）</div>
+        <input type="text" id="f-floor" placeholder="例如 8653" style="width:100%">
+      </div>
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">或從清單選</div>
+        <select id="f-floor-pick" style="width:100%;padding:8px;border-radius:8px;
+                background:#161221;color:#e8e0f0;border:1px solid var(--border)">
+          <option value="">（未載入，按下方「關卡總覽」）</option>
+        </select>
+      </div>
+    </div>
+    <div class="row" style="margin-top:8px;gap:8px">
+      <div style="flex:1">
         <div class="hint" style="margin:0 0 4px">回體方式</div>
         <select id="f-recover" style="width:100%;padding:8px;border-radius:8px;
                 background:#161221;color:#e8e0f0;border:1px solid var(--border)">
@@ -226,6 +239,47 @@
 
   <div class="card">
     <div class="row" style="justify-content:space-between">
+      <div style="font-size:14px;font-weight:700">執行日誌</div>
+      <span class="tag" id="lg-state">-</span>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="btn ghost" id="lg-farm" style="flex:1;margin:0">刷關進度</button>
+      <button class="btn ghost" id="lg-fail" style="flex:1;margin:0">失敗紀錄</button>
+      <button class="btn ghost" id="lg-exp" style="flex:1;margin:0">匯出</button>
+    </div>
+    <pre id="lg-body" style="margin:10px 0 0;padding:10px 12px;max-height:240px;
+         overflow:auto;background:#161221;border:1px solid var(--border);
+         border-radius:10px;font-size:11.5px;line-height:1.7;color:#c9bcd9;
+         white-space:pre-wrap;word-break:break-all">按上方按鈕載入</pre>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div style="font-size:14px;font-weight:700">關卡總覽</div>
+      <span class="tag" id="fl-state">-</span>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+      <a class="link" href="#" id="fl-load" style="flex:1">① 載入所有關卡</a>
+      <button class="btn ghost" id="fl-gen" style="flex:1;margin:0;font-size:12.5px">
+        ↻ 重新產生清單（雲端）
+      </button>
+    </div>
+    <div class="hint">
+      第一次要先用「重新產生清單」在雲端抓 floorList，之後「載入」就會從 data/floors.json 讀。
+    </div>
+    <div class="row" style="margin-top:8px">
+      <input type="text" id="fl-search" placeholder="搜尋關卡名稱或 ID…" style="width:100%">
+    </div>
+    <div id="fl-list" style="margin-top:10px;max-height:300px;overflow:auto;
+         border:1px solid var(--border);border-radius:10px;padding:8px;
+         background:#161221;font-size:12px;line-height:1.8">
+      <div class="hint" style="margin:0">尚未載入</div>
+    </div>
+    <div class="hint" id="fl-hint">共 0 個關卡</div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
       <div style="font-size:14px;font-weight:700">章節統整</div>
       <span class="tag" id="ch-state">-</span>
     </div>
@@ -256,6 +310,74 @@
     <button class="btn" id="gochapters" style="width:100%;margin-top:10px">▶ 執行選取章節</button>
     <div class="hint" id="ch-hint">
       勾選章節後執行，每一輪會把勾選章節內的所有關卡各打一次。
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div style="font-size:14px;font-weight:700">批量操作</div>
+      <span class="tag" id="bt-state">-</span>
+    </div>
+    <div class="hint" style="margin-top:8px">
+      UID 留空＝對帳號庫裡全部帳號執行。多個 UID 用逗號分隔。
+    </div>
+    <div class="row" style="margin-top:8px">
+      <input type="text" id="bt-uids" placeholder="留空=全部　或 1036204324,1036202892" style="width:100%">
+    </div>
+    <div class="row" style="margin-top:8px;gap:8px">
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">輪數</div>
+        <input type="number" id="bt-rounds" value="100" min="1" max="4000" style="width:100%">
+      </div>
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">回體方式</div>
+        <select id="bt-recover" style="width:100%;padding:8px;border-radius:8px;
+                background:#161221;color:#e8e0f0;border:1px solid var(--border)">
+          <option value="diamond">魔法石</option>
+          <option value="item">體力罐</option>
+          <option value="none">不回體</option>
+        </select>
+      </div>
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">同時跑幾個</div>
+        <input type="number" id="bt-conc" value="10" min="1" max="30" style="width:100%">
+      </div>
+    </div>
+    <div class="row" style="margin-top:8px;gap:8px">
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">捐獻金額（批量捐獻用）</div>
+        <select id="bt-tier" style="width:100%;padding:8px;border-radius:8px;
+                background:#161221;color:#e8e0f0;border:1px solid var(--border)">
+          <option value="100000">100 黃金（10 萬）</option>
+          <option value="500000">500 黃金（50 萬）</option>
+          <option value="1000000">1000 黃金（100 萬）</option>
+          <option value="10000000">10000 黃金（1000 萬）</option>
+          <option value="50000000" selected>50000 黃金（5000 萬）</option>
+        </select>
+      </div>
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">公會 ID</div>
+        <input type="text" id="bt-guild" placeholder="留空=不捐" style="width:100%">
+      </div>
+      <div style="flex:1">
+        <div class="hint" style="margin:0 0 4px">後處理</div>
+        <select id="bt-post" style="width:100%;padding:8px;border-radius:8px;
+                background:#161221;color:#e8e0f0;border:1px solid var(--border)">
+          <option value="none">不做</option>
+          <option value="donate_leave">捐完→退會</option>
+          <option value="leave">退會</option>
+        </select>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="btn" id="go-batch-farm" style="flex:1;margin:0">▶ 批量刷關</button>
+      <button class="btn" id="go-batch-donate" style="flex:1;margin:0">▶ 批量捐獻</button>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn ghost" id="go-del-fail" style="flex:1;margin:0">清除失敗帳號</button>
+    </div>
+    <div class="hint" id="bt-hint">
+      GitHub Actions 每個帳號一個 job，最多同時跑「同時跑幾個」那麼多。
     </div>
   </div>
 
@@ -525,7 +647,17 @@
     var _gid = (document.getElementById('f-guild')||{}).value || '';
     var _tier= (document.getElementById('f-tier')||{}).value || '50000000';
     var _leave = (_post === 'donate_leave' || _post === 'rounds_donate_leave' || _post === 'leave') ? 'yes' : 'no';
-    dispatch('farm.yml', { rounds: String(r), uid: uid, floor: '',
+    var _fid = ((document.getElementById('f-floor')||{}).value || '').trim();
+    if(!_fid){
+      _fid = ((document.getElementById('f-floor-pick')||{}).value || '').trim();
+    }
+    if(_fid){
+      var _picked = (FL_DATA||[]).filter(function(f){ return String(f.fid) === _fid; })[0];
+      if(_picked && _picked.waves && (!_wv || _wv === '0')){
+        _wv = String(_picked.waves);
+      }
+    }
+    dispatch('farm.yml', { rounds: String(r), uid: uid, floor: _fid,
                            recover: _rec, waves: String(_wv),
                            guild: _gid, donate_tier: _tier,
                            post_action: _post, leave_after: _leave },
@@ -566,6 +698,135 @@
     var a = _donArgs(); if(!a) return;
     dispatch('guild.yml', { uid: a.uid, guild: a.guild },
              document.getElementById('don-state'));
+  });
+
+  // ── 批量操作 ──
+  document.getElementById('go-batch-farm').addEventListener('click', function(){
+    var uids = (document.getElementById('bt-uids').value||'').trim();
+    var gid = (document.getElementById('bt-guild').value||'').trim();
+    dispatch('batch_farm.yml', {
+      rounds: String(parseInt(document.getElementById('bt-rounds').value)||100),
+      uids: uids, floor: '', recover: document.getElementById('bt-recover').value,
+      waves: '0', guild: gid,
+      donate_tier: document.getElementById('bt-tier').value,
+      post_action: document.getElementById('bt-post').value,
+      concurrency: String(parseInt(document.getElementById('bt-conc').value)||10)
+    }, document.getElementById('bt-state'));
+  });
+
+  document.getElementById('go-batch-donate').addEventListener('click', function(){
+    var gid = (document.getElementById('bt-guild').value||'').trim();
+    if(!gid){ alert('批量捐獻要填公會 ID'); return; }
+    dispatch('batch_donate.yml', {
+      guild: gid,
+      uids: (document.getElementById('bt-uids').value||'').trim(),
+      tier: document.getElementById('bt-tier').value,
+      mode: 'all', leave_after: 'no',
+      concurrency: String(parseInt(document.getElementById('bt-conc').value)||10)
+    }, document.getElementById('bt-state'));
+  });
+
+  document.getElementById('go-del-fail').addEventListener('click', function(){
+    if(!confirm('確定清除所有失敗帳號？')) return;
+    dispatch('cleanup.yml', {}, document.getElementById('bt-state'));
+  });
+
+  // ── 執行日誌 ──
+  function loadLog(kind){
+    var box = document.getElementById('lg-body');
+    var out = document.getElementById('lg-state');
+    box.textContent = '載入中…';
+    var url = kind === 'fail' ? 'data/accounts.json?t=' + Date.now()
+                              : 'data/farm_state.json?t=' + Date.now();
+    fetch(url).then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){
+        if(!j){ box.textContent = '沒有資料'; out.textContent = '無'; return; }
+        if(kind === 'fail'){
+          var bad = (Array.isArray(j) ? j : []).filter(function(a){ return a.failed; });
+          box.textContent = bad.length
+            ? bad.map(function(a){ return 'UID ' + a.uid + '  ' + (a.failReason || ''); }).join('\n')
+            : '沒有失敗帳號';
+          out.textContent = bad.length + ' 筆';
+        } else {
+          var lines = [
+            'UID ' + (j.uid||'-') + '　輪數 ' + (j.rounds||0) + '　金幣 ' + (j.coin||0) + '　經驗 ' + (j.exp||0),
+            '本次：' + (j.thisRun||0) + ' / ' + (j.thisRunTarget||0) + ' 輪　金幣 ' +
+              (j.thisCoin||0) + '　經驗 ' + (j.thisExp||0),
+            '最後更新：' + (j.updatedAt||'-'),
+            ''
+          ].concat((j.lastLog||[]).slice(-40));
+          box.textContent = lines.join('\n');
+          out.textContent = (j.rounds||0) + ' 輪';
+        }
+      })
+      .catch(function(){ box.textContent = '載入失敗'; });
+  }
+  document.getElementById('lg-farm').addEventListener('click', function(){ loadLog('farm'); });
+  document.getElementById('lg-fail').addEventListener('click', function(){ loadLog('fail'); });
+  document.getElementById('lg-exp').addEventListener('click', function(){
+    var txt = document.getElementById('lg-body').textContent || '';
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([txt], {type:'text/plain'}));
+    a.download = 'tos_log_' + Date.now() + '.txt';
+    a.click();
+  });
+
+  // ── 關卡總覽 ──
+  var FL_DATA = [];
+  function renderFloors(kw){
+    var box = document.getElementById('fl-list');
+    var q = (kw||'').trim().toLowerCase();
+    var rows = FL_DATA.filter(function(f){
+      if(!q) return true;
+      return String(f.fid).indexOf(q) >= 0 || (f.name||'').toLowerCase().indexOf(q) >= 0;
+    });
+    if(!rows.length){
+      box.innerHTML = '<div class="hint" style="margin:0">沒有符合的關卡</div>';
+      document.getElementById('fl-hint').textContent = '共 0 個';
+      return;
+    }
+    box.innerHTML = rows.map(function(f){
+      return '<div style="padding:1px 0"><b style="color:var(--accent2)">' + f.fid + '</b> ' +
+        (f.name||'') + ' <span style="color:var(--muted)">· ' + (f.stage||'-') +
+        ' · 體力 ' + f.stamina + ' · ' + f.waves + ' 波</span></div>';
+    }).join('');
+    document.getElementById('fl-hint').textContent = '顯示 ' + rows.length + ' / 共 ' + FL_DATA.length + ' 個';
+  }
+
+  document.getElementById('fl-load').addEventListener('click', function(e){
+    e.preventDefault();
+    var out = document.getElementById('fl-state');
+    out.textContent = '載入中…'; out.style.color = 'var(--muted)';
+    fetch('data/floors.json?t=' + Date.now())
+      .then(function(r){ return r.ok ? r.json() : []; })
+      .then(function(list){
+        FL_DATA = list || [];
+        if(!FL_DATA.length){
+          document.getElementById('fl-list').innerHTML =
+            '<div class="hint" style="margin:0">還沒有關卡資料。' +
+            '先在 Actions 跑一次「關卡總覽」workflow（floors.yml）產生 data/floors.json。</div>';
+          out.textContent = '無資料'; out.style.color = 'var(--warn)';
+          return;
+        }
+        var sel = document.getElementById('f-floor-pick');
+        sel.innerHTML = '<option value="">（不指定，固定模式）</option>' +
+          FL_DATA.map(function(f){
+            return '<option value="' + f.fid + '">' + f.fid + ' — ' + (f.name||'') +
+                   '（' + f.stamina + ' 體 · ' + f.waves + ' 波）</option>';
+          }).join('');
+        renderFloors('');
+        out.textContent = FL_DATA.length + ' 個關卡';
+        out.style.color = 'var(--ok)';
+      })
+      .catch(function(){ out.textContent = '載入失敗'; out.style.color = 'var(--warn)'; });
+  });
+
+  document.getElementById('fl-gen').addEventListener('click', function(){
+    dispatch('floors.yml', {}, document.getElementById('fl-state'));
+  });
+
+  document.getElementById('fl-search').addEventListener('input', function(){
+    renderFloors(this.value);
   });
 
   // ── 章節統整 ──
