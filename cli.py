@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""神魔之塔 雲端工具 v10.4 — 命令列入口（GitHub Actions 用）
+"""神魔之塔 雲端工具 v10.6 — 命令列入口（GitHub Actions 用）
 
 用法:
   python3 cli.py open <數量>                              開箱 N 個帳號（自動申請公會，若設了 GUILD_ID）
@@ -20,6 +20,9 @@
   python3 cli.py floors [章節stage]                       列出所有關卡 ID（含體力與波數）
   python3 cli.py chapters                                 列出所有章節（含關卡數與體力）
   python3 cli.py fch <輪數> <章節1,章節2> [uid] [recover]   章節模式刷關（每輪打所有勾選關卡）
+  python3 cli.py stamina [uid]                            查體力與體力藥水
+  python3 cli.py diamond [uid]                            查魔法石（留空=全部帳號）
+  python3 cli.py reapply [公會ID]                         對未加入的帳號重新申請
   python3 cli.py logs [farm|fail]                         顯示日誌
   python3 cli.py delete <uid>                             刪除指定帳號
   python3 cli.py delete fail                              清除失敗帳號
@@ -33,7 +36,7 @@
 """
 import sys, os, json, glob, time, shutil, subprocess, re
 
-SERVER_VERSION = "v10.4"
+SERVER_VERSION = "v10.6"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.join(HERE, "tos_core.py")
 DATA = os.path.join(HERE, "data", "accounts.json")
@@ -311,8 +314,11 @@ def cmd_import(b64_or_path):
     acc = {
         "uid": str(info.get("uid")), "session": info.get("session", ""),
         "jwt": info.get("jwt", ""), "cookie": info.get("cookie", ""),
-        "deviceKey": info.get("deviceKey", ""), "uniqueKey": "",
-        "loginToken": "", "sysInfo": info.get("sysInfo", ""),
+        "deviceKey": info.get("deviceKey", ""),
+        "uniqueKey": info.get("uniqueKey", ""),
+        "loginToken": info.get("loginToken", ""),
+        "sysInfo": info.get("sysInfo", ""),
+        "cardUpdated": info.get("cardUpdated", ""),
         "cardGuid": info.get("cardGuid", ""),
         "aaMode": "template",                 # 用 HAR 裡的隊伍
         "templates": info.get("templates") or {},
@@ -538,6 +544,96 @@ def cmd_logs(which="farm"):
     return 0
 
 
+def cmd_stamina(uid=None):
+    """查體力（含藥水庫存）。"""
+    core = import_core()
+    acc = pick_account(load_accounts(), uid)
+    if not acc:
+        print("帳號庫是空的", flush=True)
+        return 1
+    core["apply_account"](acc)
+    try:
+        core["relogin"]()
+    except Exception:
+        pass
+    core["load_floor_table"]()
+    t = core["api"]("/v2/user/login", {"type": "device", "deviceKey": core["DEVICE_KEY"],
+                                       "uniqueKey": acc.get("uniqueKey", "")},
+                    "v2/floor/complete", fresh=True).text
+    m1 = re.search(r'"stamina":(\d+)', t)
+    m2 = re.search(r'"maxStamina":(\d+)', t)
+    p1, p2, p3 = core["stamina_potions"]()
+    print("UID %s" % acc.get("uid"), flush=True)
+    if m1:
+        print("  體力 %s / %s" % (m1.group(1), m2.group(1) if m2 else "?"), flush=True)
+    print("  體力藥水：全滿 %d / 100點 %d / 50點 %d" % (p1, p2, p3), flush=True)
+    m3 = re.search(r'"diamond":"?(\d+)', t)
+    if m3:
+        print("  魔法石 %s" % m3.group(1), flush=True)
+    return 0
+
+
+def cmd_diamond(uid=None):
+    """查魔法石（不指定 uid 時對全部帳號查）。"""
+    core = import_core()
+    accs = load_accounts()
+    if not accs:
+        print("帳號庫是空的", flush=True)
+        return 1
+    targets = [a for a in accs if not uid or str(a.get("uid")) == str(uid)]
+    if not targets:
+        print("找不到 UID %s" % uid, flush=True)
+        return 1
+    total = 0
+    for a in targets:
+        try:
+            core["apply_account"](a)
+            core["relogin"]()
+            d = core["query_diamond"]()
+            total += (d or 0)
+            print("  UID %-12s 魔法石 %s" % (a.get("uid"), d), flush=True)
+        except Exception as ex:
+            print("  UID %-12s 查詢失敗 %s" % (a.get("uid"), str(ex)[:40]), flush=True)
+    print("合計 %d 顆（%d 個帳號）" % (total, len(targets)), flush=True)
+    return 0
+
+
+def cmd_reapply(guild_id=None):
+    """對所有「不在目標公會」的帳號重新送出申請。"""
+    core = import_core()
+    accs = load_accounts()
+    if not accs:
+        print("帳號庫是空的", flush=True)
+        return 1
+    cfg = load_cfg()
+    gid = str(guild_id or cfg.guild_id or "").strip()
+    if not gid:
+        print("請指定公會 ID（或設 GUILD_ID）", flush=True)
+        return 1
+    inside = sent = failed = 0
+    for a in accs:
+        try:
+            core["apply_account"](a)
+            core["relogin"]()
+            cur = core["query_member_guild"](a.get("uniqueKey"))
+            if cur == gid:
+                inside += 1
+                continue
+            ok, info = core["join_guild"](gid)
+            if ok:
+                sent += 1
+                print("  %s → %s" % (a.get("uid"), info), flush=True)
+            else:
+                failed += 1
+                print("  %s ⚠ %s" % (a.get("uid"), info), flush=True)
+        except Exception as ex:
+            failed += 1
+            print("  %s 異常 %s" % (a.get("uid"), str(ex)[:40]), flush=True)
+            time.sleep(0.3)
+    print("=== 已加入 %d　補送 %d　失敗 %d ===" % (inside, sent, failed), flush=True)
+    return 0
+
+
 def cmd_floors(stage_filter=None):
     """列出所有關卡（floorId / 名稱 / 章節 / 體力 / 波數）。"""
     core = import_core()
@@ -657,6 +753,12 @@ def main():
         return cmd_delete(sys.argv[2] if len(sys.argv) > 2 else None)
     if cmd == "logs":
         return cmd_logs(sys.argv[2] if len(sys.argv) > 2 else "farm")
+    if cmd == "stamina":
+        return cmd_stamina(sys.argv[2] if len(sys.argv) > 2 and sys.argv[2].strip() else None)
+    if cmd == "diamond":
+        return cmd_diamond(sys.argv[2] if len(sys.argv) > 2 and sys.argv[2].strip() else None)
+    if cmd == "reapply":
+        return cmd_reapply(sys.argv[2] if len(sys.argv) > 2 and sys.argv[2].strip() else None)
     if cmd == "floors":
         return cmd_floors(sys.argv[2] if len(sys.argv) > 2 and sys.argv[2].strip() else None)
     if cmd == "chapters":

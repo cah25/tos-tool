@@ -67,7 +67,7 @@
 <body>
 <div class="wrap">
   <h1>♡ 神魔之塔 · 雲端帳號看板</h1>
-  <div class="sub"><span class="dot"></span>資料來自 data/accounts.json　<span id="ver" style="color:var(--accent2)">v10.4</span></div>
+  <div class="sub"><span class="dot"></span>資料來自 data/accounts.json　<span id="ver" style="color:var(--accent2)">v10.6</span></div>
 
   <div class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
@@ -223,6 +223,8 @@
     </div>
     <div style="display:flex;gap:8px;margin-top:8px">
       <button class="btn ghost" id="goprobe" style="flex:1;margin:0;font-size:13px">🔍 環境探測</button>
+      <button class="btn ghost" id="go-stamina" style="flex:1;margin:0;font-size:13px">💧 查體力</button>
+      <button class="btn ghost" id="go-diamond" style="flex:1;margin:0;font-size:13px">💎 查魔法石</button>
     </div>
     <div class="hint" id="farm-state"></div>
     <div class="hint">
@@ -423,6 +425,7 @@
     <div style="display:flex;gap:8px;margin-top:8px">
       <button class="btn ghost" id="gojoin" style="flex:1;margin:0">申請加入</button>
       <button class="btn ghost" id="goguild" style="flex:1;margin:0">查公會狀態</button>
+      <button class="btn ghost" id="goreapply" style="flex:1;margin:0">補申請未加入</button>
     </div>
     <div class="hint" id="don-hint">
       用「帳號清單」裡選中的那個帳號（點一下選取）。服務端一次處理一個帳號。
@@ -700,6 +703,11 @@
              document.getElementById('don-state'));
   });
 
+  document.getElementById('goreapply').addEventListener('click', function(){
+    var a = _donArgs(); if(!a) return;
+    dispatch('reapply.yml', { guild: a.guild }, document.getElementById('don-state'));
+  });
+
   // ── 批量操作 ──
   document.getElementById('go-batch-farm').addEventListener('click', function(){
     var uids = (document.getElementById('bt-uids').value||'').trim();
@@ -862,6 +870,15 @@
       });
   });
 
+  document.getElementById('go-stamina').addEventListener('click', function(){
+    dispatch('stamina.yml', { uid: localStorage.getItem('tos_pick_uid') || '' },
+             document.getElementById('farm-state'));
+  });
+  document.getElementById('go-diamond').addEventListener('click', function(){
+    dispatch('diamond.yml', { uid: localStorage.getItem('tos_pick_uid') || '' },
+             document.getElementById('farm-state'));
+  });
+
   document.getElementById('gochapters').addEventListener('click', function(){
     var stages = [];
     document.querySelectorAll('#ch-list .chk').forEach(function(el){
@@ -1002,6 +1019,7 @@
     if(!api.length) throw new Error('HAR 裡沒有遊戲 API 請求');
 
     var uid = '', deviceKey = '', jwt = '', cookie = '';
+    var resp_all = '';
     var tasks = [];
     var templates = {};
     var cardGuid = '';
@@ -1020,6 +1038,7 @@
       var body = (e.request.postData && e.request.postData.text) || '';
       var hm = body.match(/head=([^&\n]+)/);
       var resp = (e.response && e.response.content && e.response.content.text) || '';
+      if(resp && resp_all.length < 400000) resp_all += resp;
       if(!cardGuid && resp){
         var cg = resp.match(/"cardGuid":"([a-f0-9]{24})"/);
         if(cg) cardGuid = cg[1];
@@ -1046,8 +1065,28 @@
       });
       if(!uid) throw new Error('找不到 UID');
       if(!session) throw new Error('解密失敗，找不到 session（HAR 裡要有進關或完成請求）');
+      // 補齊後端需要的欄位（uniqueKey / sysInfo / loginToken / cardUpdated）
+      var uniqueKey = '', sysInfo = '', loginToken = '', cardUpdated = '';
+      ['enter','complete','story_complete'].forEach(function(k){
+        var t = templates[k] || {};
+        if(!uniqueKey && t.uniqueKey) uniqueKey = String(t.uniqueKey);
+        if(!sysInfo && t.systemInfo) sysInfo = String(t.systemInfo);
+        if(!cardUpdated && t.cardUpdatedAt) cardUpdated = String(t.cardUpdatedAt);
+      });
+      if(!uniqueKey){
+        for(var i = 0; i < api.length; i++){
+          var q = pickParam(api[i].request.url || '', 'uniqueKey');
+          if(q){ uniqueKey = q; break; }
+        }
+      }
+      if(!loginToken){
+        var lt = resp_all.match(/"loginToken":"([a-f0-9]{16,64})"/);
+        if(lt) loginToken = lt[1];
+      }
       var info = { uid: uid, session: session, jwt: jwt, cookie: cookie,
                    deviceKey: deviceKey, cardGuid: cardGuid,
+                   uniqueKey: uniqueKey, sysInfo: sysInfo,
+                   loginToken: loginToken, cardUpdated: cardUpdated,
                    templates: templates };
       return info;
     });
