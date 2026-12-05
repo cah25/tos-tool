@@ -15,6 +15,26 @@ on:
         description: '自訂關卡 ID（留空=固定模式 7640+7707）'
         required: false
         default: ''
+      recover:
+        description: '回體方式 diamond / item / none'
+        required: false
+        default: 'diamond'
+      waves:
+        description: '關卡波數（0=自動偵測）'
+        required: false
+        default: '0'
+      guild:
+        description: '公會 ID（留空=刷完不捐獻）'
+        required: false
+        default: ''
+      donate_tier:
+        description: '捐獻黃金數（50000 → 5000 萬）'
+        required: false
+        default: '50000'
+      leave_after:
+        description: '捐完退出公會 yes/no'
+        required: false
+        default: 'no'
   schedule:
     # 每 6 小時接力一次（Actions 單次上限 6 小時）
     - cron: '5 */6 * * *'
@@ -50,8 +70,18 @@ jobs:
           TOS_ROUNDS: ${{ inputs.rounds || '400' }}
           TOS_UID: ${{ inputs.uid || '' }}
           TOS_FLOOR: ${{ inputs.floor || '' }}
+          TOS_RECOVER: ${{ inputs.recover || 'diamond' }}
+          TOS_WAVES: ${{ inputs.waves || '0' }}
         run: |
-          python cli.py farm "$TOS_ROUNDS" "$TOS_UID" "$TOS_FLOOR"
+          python cli.py farm "$TOS_ROUNDS" "$TOS_UID" "$TOS_FLOOR" "$TOS_RECOVER" "$TOS_WAVES"
+
+      - name: 刷完捐獻（選用）
+        if: inputs.guild != ''
+        env:
+          GUILD_ID: ${{ inputs.guild }}
+          TOS_TIER: ${{ inputs.donate_tier }}
+        run: |
+          python cli.py donate "${{ inputs.uid }}" "$TOS_TIER" all "${{ inputs.leave_after }}"
 
       - name: 回寫進度
         if: always()

@@ -1,0 +1,67 @@
+name: 捐獻
+
+on:
+  workflow_dispatch:
+    inputs:
+      uid:
+        description: '帳號 UID（留空=最新一個）'
+        required: false
+        default: ''
+      guild:
+        description: '公會 ID（必填）'
+        required: true
+        default: ''
+      tier:
+        description: '捐獻黃金數（50000 → 5000 萬）'
+        required: false
+        default: '50000'
+      mode:
+        description: 'all=捐到不能捐 / once=只捐一次'
+        required: false
+        default: 'all'
+      leave_after:
+        description: '捐完退出公會 yes/no'
+        required: false
+        default: 'no'
+
+permissions:
+  contents: write
+
+jobs:
+  donate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: 取出倉庫
+        uses: actions/checkout@v4
+
+      - name: 安裝 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安裝依賴
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests pycryptodome
+
+      - name: 捐獻
+        env:
+          GUILD_ID: ${{ inputs.guild }}
+          TOS_TIER: ${{ inputs.tier }}
+        run: |
+          python cli.py donate "${{ inputs.uid }}" "$TOS_TIER" "${{ inputs.mode }}" "${{ inputs.leave_after }}"
+
+      - name: 回寫進度
+        if: always()
+        run: |
+          git config user.name  "tos-bot"
+          git config user.email "tos-bot@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "沒有變更"
+          else
+            git commit -m "捐獻記錄 $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi
