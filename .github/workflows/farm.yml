@@ -31,6 +31,10 @@ on:
         description: '捐獻黃金數（50000 → 5000 萬）'
         required: false
         default: '50000'
+      post_action:
+        description: '後處理 none / donate_leave / leave / rounds_donate_leave'
+        required: false
+        default: 'none'
       leave_after:
         description: '捐完退出公會 yes/no'
         required: false
@@ -75,13 +79,19 @@ jobs:
         run: |
           python cli.py farm "$TOS_ROUNDS" "$TOS_UID" "$TOS_FLOOR" "$TOS_RECOVER" "$TOS_WAVES"
 
-      - name: 刷完捐獻（選用）
-        if: inputs.guild != ''
+      - name: 刷完後處理
+        if: inputs.guild != '' && inputs.post_action != 'none'
         env:
           GUILD_ID: ${{ inputs.guild }}
           TOS_TIER: ${{ inputs.donate_tier }}
+          POST: ${{ inputs.post_action }}
+          LEAVE: ${{ inputs.leave_after }}
         run: |
-          python cli.py donate "${{ inputs.uid }}" "$TOS_TIER" all "${{ inputs.leave_after }}"
+          if [ "$POST" = "leave" ]; then
+            python cli.py leave "${{ inputs.uid }}"
+          else
+            python cli.py donate "${{ inputs.uid }}" "$TOS_TIER" all "$LEAVE"
+          fi
 
       - name: 回寫進度
         if: always()
