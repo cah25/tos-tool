@@ -62,17 +62,20 @@ def ensure_device_key():
 def find_helper(floor_id="7640", lp="v2/user/tutorialSkip"):
     """從 floor/helpers 真的找出 2771 戰友，回傳 (uid, card)。
     找不到才退回預設值。"""
-    try:
-        r = _api_auth("/floor/helpers", {"floorId": str(floor_id)}, lp)
-        for u in r.json().get("data", {}).get("alluserList", []):
-            p = u.split("|")
-            if len(p) > 7 and "#" in p[7]:
-                seg = p[7].split("#")
-                if len(seg) > 1 and seg[1] == HELPER_CARD:
-                    return p[0], "|".join(seg[:8])
-    except Exception:
-        pass
-    return "0", DEFAULT_HELPER_CARD
+    for _try in range(3):
+        try:
+            r = _api_auth("/floor/helpers", {"floorId": str(floor_id)}, lp)
+            for u in r.json().get("data", {}).get("alluserList", []):
+                p = u.split("|")
+                if len(p) > 7 and "#" in p[7]:
+                    seg = p[7].split("#")
+                    if len(seg) > 1 and seg[1] == HELPER_CARD:
+                        return p[0], "|".join(seg[:8])
+        except Exception:
+            pass
+        time.sleep(1.0)
+    # 找不到 2771 戰友時，用固定值（分享版實測可用）
+    return HELPER_UID_FALLBACK, DEFAULT_HELPER_CARD
 
 
 def sysinfo_for(device_key):
@@ -94,8 +97,10 @@ def register_extra(ukey, dev):
             "name": "", "notificationData": "", "lastFloorHash": "",
             "deviceName": DEVICE_NAME, "sysInfo": SYSINFO, "tosLocaleCode": "zh_hant"}
 HELPER_CARD = "2771"
+# 固定戰友：卡片 2771（Terry），實例 ID 與 UID 對齊分享版
+HELPER_UID_FALLBACK = "1016738187"
 # HAR 原版戰友卡：實例ID|卡片ID|總屬性|等級|技能|... 數值填 0 會讓收益變差
-DEFAULT_HELPER_CARD = "362771|2771|7000000|99|15|0|0|0"
+DEFAULT_HELPER_CARD = "1900333|2771|7000000|99|15|1718294770|0|0"
 
 # ============ 模板 ============
 TPL_ENTER = {"floorId": "7640", "team": "6", "teamId": "7", "aa": "664999b3170a930b14153ca1|20001|0|0|0|32|3101@1||-1|-1|-1|-1|-1|1200|350|2000,1672|10827|1162|1196|3058|9|99|2402|4873|0|9|0|0|0|0|6244|-1|-1|-1|-1|-1|1162|1196|3058,729|2978|1476|551|3261|9|99|1863|5601|0|9|0|0|0|0|6244|-1|-1|-1|-1|-1|1476|551|3261,1747|11303|2089|638|4374|11|99|2813|5585|0|11|0|0|0|0|12158|-1|-1|-1|-1|-1|2089|638|4374,354|11023|2012|451|3452|8|99|2399|5154|0|8|0|0|0|0|4534|-1|-1|-1|-1|-1|2012|451|3452,1900333|2771|1903|707|3840|15|99|2135|3782|0|15|0|0|0|20|23260|1|7298|-1|-1|-1|1903|707|3840", "helperUid": "1016738187", "clientHelperCard": "1900333|2771|7000000|99|15|1718294770|0|0", "chrononCards": "", "geo_longitude": "0", "geo_latitude": "0", "deviceType": "high", "platform": "ios", "version": "2026.611", "versionKey": "MGIwNTdlYmI5NWQ0", "deviceModel": "iPhone16,2", "cardUpdatedAt": "2026-11-26T12:30:09+00:00", "uid": "1016738187", "session": "c72fe9fd95e4d738a8340b165760b1b6", "level": "2000", "mac": "020000000000", "language": "zh_TW", "timezone": "8", "deviceKey": "7ebc2c05090f4c08a857b6296b5c86ba", "revision": "27668", "tutorialVersion": "0", "tosLang": "zh", "tosLocale": "ZH_HANT", "systemInfo": "2026.611|iPhone16,2|Handheld|7EBC2C05-090F-4C08-A857-B6296B5C86BA|iOS 17.5.1|17.5.1|arm64e|6|7620|2048|Apple A17 Pro GPU|Apple|Metal|FALSE|FALSE|Full|True|True|True|True|16384|1290|2796|460|||020000000000|WIFI|0,0|1290|2517", "appSignature": "Madhead", "timestamp": "1795698082603", "signRandomNum": "567065436", "lastRequestPath": "floor/helpers", "lastRequestTime": "929"}
@@ -373,6 +378,10 @@ def load_floor_table(timeout=30):
                     pass
     if items:
         ITEM_COUNT = {k: v for k, v in items.items() if isinstance(v, (int, float))}
+        # 診斷：把原始 items 記下來，方便核對藥水數量
+        globals()["LAST_ITEMS_RAW"] = dict(items)
+    else:
+        globals()["LAST_ITEMS_RAW"] = {}
     # ★ 背包卡片数（找最大的 cards 陣列，teams 里的只有 5 個）
     global CARD_COUNT, CARD_CAPACITY
     best = 0
@@ -426,6 +435,11 @@ def get_floor_info(floor_id):
 def get_item_count(item_id):
     """查道具數量"""
     return ITEM_COUNT.get(str(item_id), 0)
+
+
+def stamina_potions():
+    """回傳三種體力藥水庫存：(全滿, 100點, 50點)"""
+    return (get_item_count("100001"), get_item_count("100006"), get_item_count("100005"))
 
 
 def api(path, extra=None, lp="v2/user/login", lt="1489", timeout=30, fresh=False):
@@ -585,7 +599,18 @@ def get_aa(floor_id):
 
 # ── 帳號庫：可自由切換多個帳號 ────────────────────────────────────
 def _account_db_path():
-    return os.path.join(APP_DIR, "accounts.json")
+    # 統一放 data/accounts.json（跟 cli.py、網頁、workflow 一致）
+    p1 = os.path.join(APP_DIR, "data", "accounts.json")
+    p2 = os.path.join(APP_DIR, "accounts.json")
+    # 若舊位置有檔案、新位置沒有 → 自動搬過去（避免舊資料消失）
+    if os.path.exists(p2) and not os.path.exists(p1):
+        try:
+            os.makedirs(os.path.dirname(p1), exist_ok=True)
+            import shutil as _sh
+            _sh.copy(p2, p1)
+        except Exception:
+            pass
+    return p1 if os.path.exists(p1) else p2
 
 
 def load_accounts():
@@ -1410,7 +1435,7 @@ def join_guild(guild_id=None, lp="v2/quest/questBoard/claim", verify=True):
 
 
 def farm_account(uid, rounds, floor_id=None, waves=0, floors_list=None, stop=None, on_round=None,
-                 until_no_diamond=False, unique_key=None):
+                 until_no_diamond=False, unique_key=None, recover="diamond"):
     """刷單一帳號。
     floor_id=None 且有 floors_list → 章節模式（每輪把所有勾選關卡各打一次）
     floor_id=None 且無 floors_list   → 固定模式（reset→7640→7707）
@@ -1484,7 +1509,12 @@ def farm_account(uid, rounds, floor_id=None, waves=0, floors_list=None, stop=Non
     if _st0 is None and acc.get("diamond") is not None:
         _st0 = None
     stamina_now = [int(_st0) if str(_st0 or "").isdigit() else 0]
+    # 先取一次錢包餘額，之後才能用前後差反推每關收益
     coin_now = [0]
+    try:
+        coin_now[0] = query_coin(unique_key or acc.get("uniqueKey"), "v2/floor/complete")
+    except Exception:
+        coin_now[0] = 0
 
     def do_floor(fid, wv):
         """打一關，回傳 (ok, coin, exp)。"""
@@ -1509,10 +1539,20 @@ def farm_account(uid, rounds, floor_id=None, waves=0, floors_list=None, stop=Non
                 break
             em = str(r.json().get("errorMessage", ""))
             if "Not enough stamina" in em:
+                if str(recover) == "none":
+                    print("      [do_floor] %s 體力不足（回體已關閉）停止" % fid, flush=True)
+                    return False, 0, 0
                 try:
-                    rr = _api_auth("/v2/user/diamond/restore/stamina", None, "floor/enter")
+                    _rec = str(recover)
+                    if _rec in ("item", "100001", "100005", "100006"):
+                        _iid = _rec if _rec.startswith("1000") else "100001"
+                        rr = _api_auth("/user/items/consume", {"itemId": _iid}, "floor/enter")
+                        _tag = "體力罐 %s" % _iid
+                    else:
+                        rr = _api_auth("/v2/user/diamond/restore/stamina", None, "floor/enter")
+                        _tag = "魔法石"
                     if rr.json().get("respond") == 1:
-                        print("      [do_floor] %s 體力不足→吃石回體，重試本關" % fid, flush=True)
+                        print("      [do_floor] %s 體力不足→用%s回體，重試本關" % (fid, _tag), flush=True)
                         time.sleep(0.8)
                         continue
                 except Exception:
@@ -1540,15 +1580,25 @@ def farm_account(uid, rounds, floor_id=None, waves=0, floors_list=None, stop=Non
             time.sleep(0.6)
             return False, 0, 0
         t = r2.text
-        c = int(re.search(r'"coinGain":(\d+)', t).group(1)) if re.search(r'"coinGain":(\d+)', t) else 0
+        c = int(re.search(r'"coinGain":(\d+)', t).group(1)) if re.search(r'"coinGain":(\d+)', t) else -1
         e = int(re.search(r'"expGain":(\d+)', t).group(1)) if re.search(r'"expGain":(\d+)', t) else 0
         lv = (j2.get("user") or {}).get("level")
         nonlocal level
         if lv:
             level = str(lv)
-        _cn = re.search(r'"coin":(\d+)', t)
+        # coin 欄位可能是 "coin":123 或 "coin":"123"，兩種都要吃
+        _cn = re.search(r'"coin":"?(\d+)', t)
         if _cn:
-            coin_now[0] = int(_cn.group(1))
+            _cur = int(_cn.group(1))
+            if c < 0:
+                # 沒有 coinGain → 用錢包總額差反推本關收益
+                if coin_now[0] > 0 and _cur > coin_now[0]:
+                    c = _cur - coin_now[0]
+                else:
+                    c = 0
+            coin_now[0] = _cur
+        elif c < 0:
+            c = 0
         for _pat in (r'"currentStamina":(\d+)', r'"stamina":"?(\d+)'):
             _mm = re.search(_pat, t)
             if _mm:
@@ -3275,6 +3325,19 @@ class TOSBot:
                 # 解析收益
                 mc = re.search(r'"coin":(\d+)', r.text); me = re.search(r'"exp":(\d+)', r.text)
                 mcg = re.search(r'"coinGain":(\d+)', r.text); meg = re.search(r'"expGain":(\d+)', r.text)
+                if not mcg:
+                    _cn = re.search(r'"coin":"?(\d+)', r.text)
+                    if _cn:
+                        _prev = globals().get("_LAST_COIN_NOW")
+                        try:
+                            _cur = int(_cn.group(1))
+                            if _prev is not None and _cur > _prev:
+                                _gain = _cur - _prev
+                                globals()["_LAST_COIN_NOW"] = _cur
+                                _cn2 = _gain if _prev is not None else 0
+                            globals()["_LAST_COIN_NOW"] = _cur
+                        except Exception:
+                            pass
                 ms = re.search(r'"currentStamina":(\d+)', r.text)
                 if mc: self.stats["coin"] = int(mc.group(1))
                 if mcg: self.stats["coin_gain"] = int(mcg.group(1))

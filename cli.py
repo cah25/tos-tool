@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""神魔之塔 雲端工具 v9.9 — 命令列入口（GitHub Actions 用）
+"""神魔之塔 雲端工具 v10.4 — 命令列入口（GitHub Actions 用）
 
 用法:
   python3 cli.py open <數量>                              開箱 N 個帳號（自動申請公會，若設了 GUILD_ID）
@@ -33,7 +33,7 @@
 """
 import sys, os, json, glob, time, shutil, subprocess, re
 
-SERVER_VERSION = "v9.9"
+SERVER_VERSION = "v10.4"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.join(HERE, "tos_core.py")
 DATA = os.path.join(HERE, "data", "accounts.json")
@@ -196,40 +196,27 @@ def pick_account(accs, uid=None):
 
 
 def cmd_farm(rounds, uid=None, floor_id=None, waves=4, recover="diamond"):
-    """刷關。floor_id 為 None 時走固定模式（reset → 7640 → 7707）。"""
+    """刷關（統一走 tos_core.farm_account，跟 fch 同一套邏輯）。
+    floor_id=None → 固定模式（reset → 7640 → 7707）
+    floor_id 有值 → 自訂關卡
+    """
+    core = import_core()
     accs = load_accounts()
     acc = pick_account(accs, uid)
     if not acc:
-        msg = "帳號庫是空的：先按「▶ 開始開箱」開一個號，或按「解析並加入帳號」匯入你自己的 HAR"
+        msg = "帳號庫是空的：先按「▶ 開始開箱」或「解析並加入帳號」匯入 HAR"
         st = load_state()
         st["lastError"] = msg
         st["updatedAt"] = int(time.time())
         save_state(st)
-        git_commit("刷關失敗：帳號庫為空")
         print(msg, flush=True)
         return 1
-    core = import_core()
-    apply_account = core["apply_account"]
-    api = core["api"]
-    get_aa = core["get_aa"]
-    get_team = core["get_team"]
-    relogin = core["relogin"]
-    find_helper = core["find_helper"]
-    apply_account(acc)
-    # HAR 可能是幾天前抓的，JWT 早就過期 → 進來先續一次
-    try:
-        if relogin():
-            print("　已自動續期 JWT", flush=True)
-    except Exception as _e:
-        print("　續期失敗：%s（繼續嘗試）" % str(_e)[:50], flush=True)
-    guid = acc.get("cardGuid", "")
 
     st = load_state()
     st["uid"] = acc.get("uid")
     st.setdefault("rounds", 0)
     st.setdefault("coin", 0)
     st.setdefault("exp", 0)
-    st.setdefault("startedAt", int(time.time()))
     st["floorId"] = floor_id or "7640"
     st["lastRun"] = int(time.time())
     st["startedRun"] = int(time.time())
@@ -241,178 +228,58 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4, recover="diamond"):
     st["thisCoin"] = 0
     st["thisExp"] = 0
     st["level"] = acc.get("level") or ""
-    st["lastLog"] = ["[啟動] UID %s，目標 %d 輪" % (acc.get("uid"), rounds)]
+    st["lastLog"] = ["[啟動] UID %s，目標 %d 輪，回體=%s" % (acc.get("uid"), rounds, recover)]
     save_state(st)
 
-    print("刷關：UID %s　模式 %s　本次 %d 輪" % (
-        acc.get("uid"), floor_id or "固定(7640+7707)", rounds), flush=True)
-
-    _helper_cache = {}
-
-    def _rec(msg):
-        """把關鍵訊息寫進 state，讓網頁看得到。"""
-        st["lastLog"] = (st.get("lastLog") or [])[-4:] + [msg]
-        st["updatedAt"] = int(time.time())
-
-    ok = 0
-    t0 = time.time()
-    for i in range(1, rounds + 1):
-        if i % 120 == 1 and i > 1:
-            relogin()
+    def _on_round(done, target, coin, exp, level, extra):
+        """farm_account 每 3 輪回呼一次：(已完成, 目標, 累計金幣, 累計經驗, 等級, {speed,stamina,coinNow})"""
         try:
-            if floor_id is None:
-                api("/v2/summoner/card/reset",
-                    {"cardGuid": guid, "clientTime": str(int(time.time()))}, "v2/floor/complete")
-                fid, wv = "7640", 10
-            else:
-                fid, wv = str(floor_id), waves
-            # 戰友每 20 輪更新一次即可，省下每輪一次查詢（約 0.4 秒）
-            if fid not in _helper_cache or i % 20 == 1:
-                _helper_cache[fid] = find_helper(fid, "v2/floor/complete")
-            hu, hc = _helper_cache[fid]
-            # 空的卡資料（結尾 |||）伺服器不認，退回預設戰友
-            if not hc or hc.count("|") < 5 or hc.rstrip().endswith("|"):
-                hu, hc = hu or "0", core["DEFAULT_HELPER_CARD"]
-            if i == 1:
-                _rec("helper uid=%s card=%s" % (hu, hc[:26]))
-            p = dict(core["TPL_ENTER"])
-            p.update({"floorId": fid, "team": get_team()[0], "teamId": get_team()[1],
-                      "aa": get_aa(fid), "helperUid": hu, "clientHelperCard": hc})
-            r = api("/floor/enter", p, "v2/summoner/card/reset")
-            m = re.search(r'"floorHash":"([a-f0-9]{32})"', r.text)
-            if not m:
-                em = str(r.json().get("errorMessage", ""))
-                print("[%d] 進關失敗：%s" % (i, em[:50]), flush=True)
-                _rec("[%d] 進關失敗：%s（floorId=%s team=%s/%s）" % (
-                    i, em[:60], fid, p.get("team"), p.get("teamId")))
-                if "Not enough stamina" in em:
-                    if recover == "none":
-                        print("　體力不足，回體已關閉 → 停止", flush=True)
-                        _rec("體力不足且未開啟回體，停止")
-                        break
-                    # 體力罐（100001 完全恢復）或魔法石
-                    try:
-                        if recover in ("item", "100001", "100005", "100006"):
-                            rr = api("/user/items/consume",
-                                     {"itemId": recover if recover.startswith("1000") else "100001"},
-                                     "floor/enter")
-                        else:
-                            rr = api("/v2/user/diamond/restore/stamina", None, "floor/enter")
-                        jj = rr.json()
-                        if jj.get("respond") == 1:
-                            print("　體力不足 → 已吃魔法石回體，繼續", flush=True)
-                            time.sleep(1.0)
-                            continue
-                        print("　回體失敗：%s" % str(jj.get("errorMessage", ""))[:50], flush=True)
-                        _rec("回體失敗：%s" % str(jj.get("errorMessage", ""))[:60])
-                    except Exception as e2:
-                        print("　回體異常：%s" % str(e2)[:50], flush=True)
-                    print("　體力不足且回體失敗，結束", flush=True)
-                    _rec("體力不足且回體失敗，結束")
-                    break
-                time.sleep(1.0)
-                continue
-            bf = dict(core["TPL_COMPLETE"])
-            bf["aa"] = get_aa(fid); bf["fg"] = bf["aa"]
-            bf["team"] = get_team()[0]; bf["floorId"] = fid
-            bf["waves"] = str(wv); bf["f"] = str(wv)
-            bf["floorHash"] = m.group(1); bf["clientTime"] = str(int(time.time()))
-            for kk in ("bl", "bm", "bn", "bo", "bp", "bq", "br"):
-                cur = bf.get(kk, "") or ""
-                ps = [x for x in cur.split(",") if x]
-                bf[kk] = ",".join([ps[0] if ps else "0|0|0|0|0|0"] * wv)
-            r2 = api("/v2/floor/complete", bf, "floor/enter")
-            t = r2.text
-            j2 = r2.json()
-            if j2.get("respond") != 1:
-                print("[%d] 完成失敗：%s" % (i, str(j2.get("errorMessage", ""))[:50]), flush=True)
-                _rec("[%d] 完成失敗：%s" % (i, str(j2.get("errorMessage", ""))[:60]))
-                time.sleep(1.0)
-                continue
-            mc = re.search(r'"coinGain":(\d+)', t)
-            me = re.search(r'"expGain":(\d+)', t)
-            if mc:
-                st["coin"] += int(mc.group(1))
-                st["thisCoin"] = st.get("thisCoin", 0) + int(mc.group(1))
-            if me:
-                st["exp"] += int(me.group(1))
-                st["thisExp"] = st.get("thisExp", 0) + int(me.group(1))
-            _lv = (j2.get("user") or {}).get("level")
-            if _lv:
-                st["level"] = str(_lv)
-            _dia = re.search(r'"diamond":"?(\d+)', t)
-            if _dia:
-                st["diamond"] = int(_dia.group(1))
-            _coin_now = re.search(r'"coin":"?(\d+)', t)
-            if _coin_now:
-                st["coinNow"] = int(_coin_now.group(1))
-            ok += 1
-            st["rounds"] += 1
-            if floor_id is None:
-                r3 = api("/v2/floor/story/enter", {"floorId": "7707"}, "v2/floor/complete")
-                m3 = re.search(r'"floorHash":"([a-f0-9]{32})"', r3.text)
-                if m3:
-                    sc = dict(core["TPL_STORY_COMPLETE"])
-                    sc["floorHash"] = m3.group(1)
-                    sc["clientTime"] = str(int(time.time()))
-                    if core["NEW_CARD_GUID"]:
-                        sc["summonerCardGuid"] = core["NEW_CARD_GUID"]
-                    api("/v2/floor/story/complete", sc, "v2/floor/story/enter")
-            if i % 3 == 0 or i == rounds:
-                _spd = (time.time() - t0) / i
-                st["speed"] = round(_spd, 2)
-                st["updatedAt"] = int(time.time())
-                st["thisRun"] = i
-                st["thisRunTarget"] = rounds
-                st["thisCoin"] = st.get("thisCoin", 0)
-                save_state(st)
-                # 把最新等級／魔法石同步回帳號庫，網頁清單才會更新
-                try:
-                    accs = load_accounts()
-                    for a in accs:
-                        if str(a.get("uid")) == str(acc.get("uid")):
-                            if st.get("level"):
-                                a["level"] = st["level"]
-                            if st.get("diamond") is not None:
-                                a["diamond"] = st["diamond"]
-                            break
-                    save_accounts(accs)
-                except Exception:
-                    pass
-                git_commit("刷關 %d/%d（累計 %d）" % (i, rounds, st["rounds"]))
-                print("[%d/%d] 金幣 %s　經驗 %s　%.1f 秒/輪" % (
-                    i, rounds, st["coin"], st["exp"], _spd), flush=True)
-            time.sleep(0.3)
-        except Exception as ex:
-            print("[%d] 例外：%s" % (i, str(ex)[:70]), flush=True)
-            _rec("[%d] 例外：%s" % (i, str(ex)[:70]))
-            time.sleep(1.0)
+            cur = load_state()
+            cur["thisRun"] = done
+            cur["thisRunTarget"] = target
+            cur["thisCoin"] = coin
+            cur["thisExp"] = exp
+            if level:
+                cur["level"] = str(level)
+            ex = extra or {}
+            for k in ("speed", "stamina", "coinNow"):
+                if ex.get(k) is not None:
+                    cur[k] = ex[k]
+            cur["updatedAt"] = int(time.time())
+            save_state(cur)
+        except Exception:
+            pass
 
-    st["updatedAt"] = int(time.time())
-    st["thisRun"] = 0
-    st["thisRunTarget"] = 0
-    st["finishedAt"] = int(time.time())
-    st["lastLog"] = (st.get("lastLog") or [])[-4:] + [
-        "[結束] 成功 %d / %d 輪，累計 %d 輪" % (ok, rounds, st["rounds"])]
-    save_state(st)
-    save_state(st)
-    try:
-        accs = load_accounts()
-        for a in accs:
-            if str(a.get("uid")) == str(acc.get("uid")):
-                if st.get("level"):
-                    a["level"] = st["level"]
-                if st.get("diamond") is not None:
-                    a["diamond"] = st["diamond"]
-                break
-        save_accounts(accs)
-    except Exception:
-        pass
-    git_commit("刷關完成 本次 %d 輪（累計 %d 輪）" % (ok, st["rounds"]))
-    print("\n完成：本次成功 %d 輪　累計 %d 輪　金幣 %s　經驗 %s" % (
-        ok, st["rounds"], st["coin"], st["exp"]), flush=True)
+    res = core["farm_account"](
+        acc.get("uid"), rounds, floor_id,
+        int(waves) if waves else 0,
+        on_round=_on_round,
+        until_no_diamond=(recover == "none"),
+        recover=recover,
+    )
+
+    cur = load_state()
+    cur["rounds"] = cur.get("rounds", 0) + int(res.get("rounds") or 0)
+    cur["coin"] = cur.get("coin", 0) + int(res.get("coin") or 0)
+    cur["exp"] = cur.get("exp", 0) + int(res.get("exp") or 0)
+    cur["thisRun"] = int(res.get("rounds") or 0)
+    cur["thisCoin"] = int(res.get("coin") or 0)
+    cur["thisExp"] = int(res.get("exp") or 0)
+    if res.get("level"):
+        cur["level"] = str(res["level"])
+    cur["updatedAt"] = int(time.time())
+    cur["finishedAt"] = int(time.time())
+    if not res.get("ok"):
+        cur["lastError"] = str(res.get("error") or "未知錯誤")[:200]
+    save_state(cur)
+
+    print("=== 完成：%s 輪　金幣 +%s　經驗 +%s　Lv%s ===" % (
+        res.get("rounds"), format(int(res.get("coin") or 0), ","),
+        format(int(res.get("exp") or 0), ","), res.get("level")), flush=True)
+    if not res.get("ok"):
+        print("錯誤：%s" % res.get("error"), flush=True)
+        return 1
     return 0
-
 
 def cmd_import(b64_or_path):
     """匯入前端解析好的帳號（base64 或檔案路徑）。"""
@@ -695,6 +562,10 @@ def cmd_floors(stage_filter=None):
         rows.append((int(fid), st, str(v.get("name", "") or ""),
                      int(v.get("stamina") or 0), int(v.get("waves") or 0)))
     rows.sort(key=lambda x: (x[1], x[0]))
+    _pot = core.get("stamina_potions")
+    if _pot:
+        _p1, _p2, _p3 = _pot()
+        print("體力藥水：全滿 %d / 100點 %d / 50點 %d" % (_p1, _p2, _p3), flush=True)
     print("關卡總數：%d" % len(rows), flush=True)
     print("%-8s %-12s %-26s %4s %4s" % ("floorId", "章節", "名稱", "體力", "波數"), flush=True)
     for fid, st, nm, sta, wv in rows:
@@ -748,7 +619,8 @@ def cmd_farm_chapters(rounds, stages, uid=None, recover="diamond"):
     print("章節模式：%d 關 × %d 輪（回體 %s）" % (len(fl), rounds, recover), flush=True)
     res = core["farm_account"](acc.get("uid"), rounds, None, 0,
                                floors_list=[x["fid"] for x in fl],
-                               until_no_diamond=(recover == "none"))
+                               until_no_diamond=(recover == "none"),
+                               recover=recover)
     print("結果：%s" % json.dumps(res, ensure_ascii=False)[:200], flush=True)
     return 0 if res.get("ok") else 1
 
