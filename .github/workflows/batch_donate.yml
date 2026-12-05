@@ -1,0 +1,89 @@
+name: 批量捐獻
+
+on:
+  workflow_dispatch:
+    inputs:
+      guild:
+        description: '公會 ID（必填）'
+        required: true
+        default: ''
+      uids:
+        description: '帳號 UID（逗號分隔，留空=全部帳號）'
+        required: false
+        default: ''
+      tier:
+        description: '捐獻黃金數（50000 → 5000 萬）'
+        required: false
+        default: '50000'
+      mode:
+        description: 'all=捐到不能捐 / once=只捐一次'
+        required: false
+        default: 'all'
+      leave_after:
+        description: '捐完退出公會 yes/no'
+        required: false
+        default: 'no'
+      concurrency:
+        description: '同時跑幾個（建議 5~15）'
+        required: false
+        default: '10'
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.mk.outputs.matrix }}
+      count: ${{ steps.mk.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - id: mk
+        name: 決定帳號清單
+        env:
+          UIDS: ${{ inputs.uids }}
+        run: |
+          python - <<'PY'
+          import json, os
+          raw = (os.environ.get("UIDS") or "").strip()
+          if raw:
+              uids = [x.strip() for x in raw.split(",") if x.strip()]
+          else:
+              try:
+                  accs = json.load(open("data/accounts.json", encoding="utf-8"))
+              except Exception:
+                  accs = []
+              uids = [str(a.get("uid")) for a in accs if a.get("uid")]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write("matrix=" + json.dumps({"uid": uids}) + "\n")
+              fh.write("count=%d\n" % len(uids))
+          PY
+
+  donate:
+    needs: prepare
+    if: needs.prepare.outputs.count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.concurrency) }}
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: 安裝依賴
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests pycryptodome
+      - name: 捐獻 ${{ matrix.uid }}
+        env:
+          GUILD_ID: ${{ inputs.guild }}
+        run: |
+          python cli.py donate "${{ matrix.uid }}" "${{ inputs.tier }}" \
+            "${{ inputs.mode }}" "${{ inputs.leave_after }}"
