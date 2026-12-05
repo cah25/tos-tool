@@ -3,9 +3,27 @@
 """神魔之塔 雲端工具 — 命令列入口（GitHub Actions 用）
 
 用法:
-  python3 cli.py open <數量>       開箱 N 個帳號
-  python3 cli.py farm <輪數>       用第一個帳號刷固定模式 N 輪
-  python3 cli.py status            列出帳號
+  python3 cli.py open <數量>                              開箱 N 個帳號（自動申請公會，若設了 GUILD_ID）
+  python3 cli.py farm <輪數> [uid] [floor] [recover] [waves]
+                                                          刷關
+                                                            floor   自訂關卡 ID，省略則固定模式（reset→7640→7707）
+                                                            recover diamond / item / none   回體方式
+                                                            waves   關卡波數，0 = 自動偵測
+  python3 cli.py donate [uid] [金額] [once|all] [leave|keep]
+                                                          捐獻金幣
+                                                            金額預設 50000000（5000 萬）
+                                                            once = 只捐一次　all = 捐到不能捐（預設）
+                                                            leave = 捐完退出公會
+  python3 cli.py leave [uid]                              退公會
+  python3 cli.py join [uid]                               申請加入公會
+  python3 cli.py guild [uid]                              查詢目前是否在目標公會
+  python3 cli.py status                                   列出帳號
+  python3 cli.py import <HAR 路徑或 base64>               匯入帳號
+  python3 cli.py probe [uid]                              探測帳號狀態
+
+環境變數:
+  GUILD_ID        目標公會 ID（也接受 tos_config.json 的 values.GUILD_ID）
+  DONATE_TIER     預設捐獻金額（黃金數 × 1000）
 """
 import sys, os, json, glob, time, shutil, subprocess, re
 
@@ -130,6 +148,25 @@ def git_commit(msg):
         pass
 
 
+def load_cfg():
+    """讀設定：公會 ID 等。優先環境變數，其次 tos_config.json。"""
+    try:
+        from types import SimpleNamespace
+    except Exception:
+        SimpleNamespace = None
+    gid = (os.environ.get("GUILD_ID") or "").strip()
+    tier = (os.environ.get("DONATE_TIER") or "").strip()
+    if not gid or not tier:
+        try:
+            j = json.load(open(os.path.join(HERE, "tos_config.json"), encoding="utf-8"))
+            v = j.get("values") or {}
+            gid = gid or str(v.get("GUILD_ID") or "").strip()
+            tier = tier or str(v.get("DONATE_TIER") or "").strip()
+        except Exception:
+            pass
+    return SimpleNamespace(guild_id=gid, donate_tier=int(tier) if tier.isdigit() else 50000000)
+
+
 def import_core():
     """載入 tos_core（含 tkinter 容錯），回傳命名空間。"""
     import re as _re
@@ -151,7 +188,7 @@ def pick_account(accs, uid=None):
     return accs[-1] if accs else None
 
 
-def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
+def cmd_farm(rounds, uid=None, floor_id=None, waves=4, recover="diamond"):
     """刷關。floor_id 為 None 時走固定模式（reset → 7640 → 7707）。"""
     accs = load_accounts()
     acc = pick_account(accs, uid)
@@ -194,11 +231,16 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
     st["updatedAt"] = int(time.time())
     st.pop("finishedAt", None)
     st.pop("lastError", None)
+    st["thisCoin"] = 0
+    st["thisExp"] = 0
+    st["level"] = acc.get("level") or ""
     st["lastLog"] = ["[啟動] UID %s，目標 %d 輪" % (acc.get("uid"), rounds)]
     save_state(st)
 
     print("刷關：UID %s　模式 %s　本次 %d 輪" % (
         acc.get("uid"), floor_id or "固定(7640+7707)", rounds), flush=True)
+
+    _helper_cache = {}
 
     def _rec(msg):
         """把關鍵訊息寫進 state，讓網頁看得到。"""
@@ -217,11 +259,15 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
                 fid, wv = "7640", 10
             else:
                 fid, wv = str(floor_id), waves
-            hu, hc = find_helper(fid, "v2/floor/complete")
+            # 戰友每 20 輪更新一次即可，省下每輪一次查詢（約 0.4 秒）
+            if fid not in _helper_cache or i % 20 == 1:
+                _helper_cache[fid] = find_helper(fid, "v2/floor/complete")
+            hu, hc = _helper_cache[fid]
             # 空的卡資料（結尾 |||）伺服器不認，退回預設戰友
             if not hc or hc.count("|") < 5 or hc.rstrip().endswith("|"):
                 hu, hc = hu or "0", core["DEFAULT_HELPER_CARD"]
-            _rec("helper uid=%s card=%s" % (hu, hc[:26]))
+            if i == 1:
+                _rec("helper uid=%s card=%s" % (hu, hc[:26]))
             p = dict(core["TPL_ENTER"])
             p.update({"floorId": fid, "team": get_team()[0], "teamId": get_team()[1],
                       "aa": get_aa(fid), "helperUid": hu, "clientHelperCard": hc})
@@ -233,9 +279,18 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
                 _rec("[%d] 進關失敗：%s（floorId=%s team=%s/%s）" % (
                     i, em[:60], fid, p.get("team"), p.get("teamId")))
                 if "Not enough stamina" in em:
-                    # 吃魔法石回體（新號開箱後有 197 顆）
+                    if recover == "none":
+                        print("　體力不足，回體已關閉 → 停止", flush=True)
+                        _rec("體力不足且未開啟回體，停止")
+                        break
+                    # 體力罐（100001 完全恢復）或魔法石
                     try:
-                        rr = api("/v2/user/diamond/restore/stamina", None, "floor/enter")
+                        if recover in ("item", "100001", "100005", "100006"):
+                            rr = api("/user/items/consume",
+                                     {"itemId": recover if recover.startswith("1000") else "100001"},
+                                     "floor/enter")
+                        else:
+                            rr = api("/v2/user/diamond/restore/stamina", None, "floor/enter")
                         jj = rr.json()
                         if jj.get("respond") == 1:
                             print("　體力不足 → 已吃魔法石回體，繼續", flush=True)
@@ -269,8 +324,21 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
                 continue
             mc = re.search(r'"coinGain":(\d+)', t)
             me = re.search(r'"expGain":(\d+)', t)
-            if mc: st["coin"] += int(mc.group(1))
-            if me: st["exp"] += int(me.group(1))
+            if mc:
+                st["coin"] += int(mc.group(1))
+                st["thisCoin"] = st.get("thisCoin", 0) + int(mc.group(1))
+            if me:
+                st["exp"] += int(me.group(1))
+                st["thisExp"] = st.get("thisExp", 0) + int(me.group(1))
+            _lv = (j2.get("user") or {}).get("level")
+            if _lv:
+                st["level"] = str(_lv)
+            _dia = re.search(r'"diamond":"?(\d+)', t)
+            if _dia:
+                st["diamond"] = int(_dia.group(1))
+            _coin_now = re.search(r'"coin":"?(\d+)', t)
+            if _coin_now:
+                st["coinNow"] = int(_coin_now.group(1))
             ok += 1
             st["rounds"] += 1
             if floor_id is None:
@@ -291,6 +359,19 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
                 st["thisRunTarget"] = rounds
                 st["thisCoin"] = st.get("thisCoin", 0)
                 save_state(st)
+                # 把最新等級／魔法石同步回帳號庫，網頁清單才會更新
+                try:
+                    accs = load_accounts()
+                    for a in accs:
+                        if str(a.get("uid")) == str(acc.get("uid")):
+                            if st.get("level"):
+                                a["level"] = st["level"]
+                            if st.get("diamond") is not None:
+                                a["diamond"] = st["diamond"]
+                            break
+                    save_accounts(accs)
+                except Exception:
+                    pass
                 git_commit("刷關 %d/%d（累計 %d）" % (i, rounds, st["rounds"]))
                 print("[%d/%d] 金幣 %s　經驗 %s　%.1f 秒/輪" % (
                     i, rounds, st["coin"], st["exp"], _spd), flush=True)
@@ -308,6 +389,18 @@ def cmd_farm(rounds, uid=None, floor_id=None, waves=4):
         "[結束] 成功 %d / %d 輪，累計 %d 輪" % (ok, rounds, st["rounds"])]
     save_state(st)
     save_state(st)
+    try:
+        accs = load_accounts()
+        for a in accs:
+            if str(a.get("uid")) == str(acc.get("uid")):
+                if st.get("level"):
+                    a["level"] = st["level"]
+                if st.get("diamond") is not None:
+                    a["diamond"] = st["diamond"]
+                break
+        save_accounts(accs)
+    except Exception:
+        pass
     git_commit("刷關完成 本次 %d 輪（累計 %d 輪）" % (ok, st["rounds"]))
     print("\n完成：本次成功 %d 輪　累計 %d 輪　金幣 %s　經驗 %s" % (
         ok, st["rounds"], st["coin"], st["exp"]), flush=True)
@@ -438,6 +531,95 @@ def cmd_status():
     return 0
 
 
+def cmd_donate(cfg, uid=None, tier=50000000, all_mode=True, leave_after=False):
+    """對帳號捐獻金幣（all_mode=True 捐到不能捐）。"""
+    core = import_core()
+    accs = load_accounts()
+    acc = pick_account(accs, uid)
+    if not acc:
+        print("帳號庫是空的", flush=True)
+        return 1
+    got = core.get("donate_all") if all_mode else core.get("donate")
+    if not got:
+        print("tos_core 缺少捐獻函式", flush=True)
+        return 1
+    gid = str(cfg.guild_id or "").strip()
+    if not gid:
+        print("沒有設定公會 ID", flush=True)
+        return 1
+    core["apply_account"](acc)
+    try:
+        core["relogin"]()
+    except Exception:
+        pass
+    if all_mode:
+        times, total = core["donate_all"](gid, tier, acc.get("uniqueKey"),
+                                          max_times=200,
+                                          log=lambda m: print("   " + str(m), flush=True))
+    else:
+        ok, info = core["donate"](gid, tier, acc.get("uniqueKey"))
+        times, total = (1, tier) if ok else (0, 0)
+        print("   " + str(info), flush=True)
+    print("UID %s 捐 %d 次，合計 %s" % (acc.get("uid"), times, format(total, ",")), flush=True)
+    if leave_after and total > 0:
+        ok, info = core["leave_guild"](gid, acc.get("uniqueKey"))
+        print("   退公會：%s" % info, flush=True)
+    return 0
+
+
+def cmd_leave(cfg, uid=None):
+    """退出公會。"""
+    core = import_core()
+    acc = pick_account(load_accounts(), uid)
+    if not acc:
+        print("帳號庫是空的", flush=True)
+        return 1
+    core["apply_account"](acc)
+    try:
+        core["relogin"]()
+    except Exception:
+        pass
+    ok, info = core["leave_guild"](str(cfg.guild_id or "").strip(), acc.get("uniqueKey"))
+    print("UID %s 退公會：%s" % (acc.get("uid"), info), flush=True)
+    return 0
+
+
+def cmd_join(cfg, uid=None):
+    """申請加入公會。"""
+    core = import_core()
+    acc = pick_account(load_accounts(), uid)
+    if not acc:
+        print("帳號庫是空的", flush=True)
+        return 1
+    core["apply_account"](acc)
+    try:
+        core["relogin"]()
+    except Exception:
+        pass
+    ok, info = core["join_guild"](str(cfg.guild_id or "").strip())
+    print("UID %s 申請：%s" % (acc.get("uid"), info), flush=True)
+    return 0
+
+
+def cmd_guild(cfg, uid=None):
+    """查詢帳號目前在不在目標公會。"""
+    core = import_core()
+    acc = pick_account(load_accounts(), uid)
+    if not acc:
+        print("帳號庫是空的", flush=True)
+        return 1
+    core["apply_account"](acc)
+    try:
+        core["relogin"]()
+    except Exception:
+        pass
+    gid = str(cfg.guild_id or "").strip()
+    cur = core["query_member_guild"](acc.get("uniqueKey"))
+    print("UID %s 目前 guildId=%s（目標 %s）→ %s" % (
+        acc.get("uid"), cur, gid, "已在公會" if cur == gid else "未加入"), flush=True)
+    return 0
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -455,11 +637,28 @@ def main():
         rounds = int(sys.argv[2]) if len(sys.argv) > 2 else 100
         uid = sys.argv[3] if len(sys.argv) > 3 else None
         floor_id = sys.argv[4] if len(sys.argv) > 4 else None
-        # Actions 傳進來的空字串要當成「沒指定」，否則 floorId="" → Invalid floor
+        recover = sys.argv[5] if len(sys.argv) > 5 else "diamond"
+        waves = int(sys.argv[6]) if len(sys.argv) > 6 else 0
+        # Actions 傳進來的空字串要當成「沒指定」
         if not floor_id or not str(floor_id).strip():
             floor_id = None
         uid = uid if (uid and str(uid).strip()) else None
-        return cmd_farm(rounds, uid, floor_id)
+        if not recover or not str(recover).strip():
+            recover = "diamond"
+        return cmd_farm(rounds, uid, floor_id, waves, recover)
+    if cmd in ("donate", "leave", "join", "guild"):
+        cfg = load_cfg()
+        uid = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2].strip() not in ("", "-") else None
+        if cmd == "donate":
+            tier = int(sys.argv[3]) if len(sys.argv) > 3 else 50000000
+            once = len(sys.argv) > 4 and str(sys.argv[4]).strip() in ("once", "1")
+            leave_after = len(sys.argv) > 5 and str(sys.argv[5]).strip() in ("leave", "1")
+            return cmd_donate(cfg, uid, tier, all_mode=not once, leave_after=leave_after)
+        if cmd == "leave":
+            return cmd_leave(cfg, uid)
+        if cmd == "join":
+            return cmd_join(cfg, uid)
+        return cmd_guild(cfg, uid)
     print(__doc__)
     return 1
 

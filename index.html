@@ -67,7 +67,7 @@
 <body>
 <div class="wrap">
   <h1>♡ 神魔之塔 · 雲端帳號看板</h1>
-  <div class="sub"><span class="dot"></span>資料來自 data/accounts.json　<span id="ver" style="color:var(--accent2)">v4.6</span></div>
+  <div class="sub"><span class="dot"></span>資料來自 data/accounts.json　<span id="ver" style="color:var(--accent2)">v4.8</span></div>
 
   <div class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
@@ -149,6 +149,11 @@
       <div class="stat"><div class="k">累計輪數</div><div class="v" id="f-rounds">-</div></div>
       <div class="stat"><div class="k">累計金幣</div><div class="v" id="f-coin">-</div></div>
       <div class="stat"><div class="k">累計經驗</div><div class="v" id="f-exp">-</div></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <div class="stat"><div class="k">本次金幣</div><div class="v" id="f-tcoin" style="color:var(--warn);font-size:17px">-</div></div>
+      <div class="stat"><div class="k">本次經驗</div><div class="v" id="f-texp" style="color:var(--warn);font-size:17px">-</div></div>
+      <div class="stat"><div class="k">目前等級</div><div class="v" id="f-lv" style="font-size:17px">-</div></div>
     </div>
     <div class="field">
       <label>這次輪數</label>
@@ -617,6 +622,11 @@
           (st.coin || 0).toLocaleString();
         document.getElementById('f-exp').textContent =
           (st.exp || 0).toLocaleString();
+        document.getElementById('f-tcoin').textContent =
+          st.thisCoin ? ('+' + st.thisCoin.toLocaleString()) : '0';
+        document.getElementById('f-texp').textContent =
+          st.thisExp ? ('+' + st.thisExp.toLocaleString()) : '0';
+        document.getElementById('f-lv').textContent = st.level || '-';
         document.getElementById('farm-mode').textContent =
           st.floorId === '7640' ? '固定 7640+7707' : ('自訂 ' + (st.floorId || '-'));
         var cur = '';

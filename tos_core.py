@@ -1177,6 +1177,448 @@ def apply_har_update(har_file):
     return update, backup
 
 
+# ===== 以下由分享版 v9.8 移植（公會／捐獻／刷關）=====
+DONATE_CONCURRENCY = 20   # 同時捐獻的最大帳號數（其餘排隊）
+DONATE_TIERS = [(100, 100000), (200, 200000), (500, 500000), (1000, 1000000),
+                (10000, 10000000), (20000, 20000000), (50000, 50000000)]
+
+def tier_amount(text):
+    """從下拉文字「50000 黃金（5000 萬）」精確取出金幣數量。
+    不能用子串比對：'500' 是 '50000' 的子串，會誤判成 50 萬。"""
+    m2 = re.search(r"(\d+)\s*黃金", str(text or ""))
+    if not m2:
+        return 0
+    gold = int(m2.group(1))
+    for g, c in DONATE_TIERS:
+        if g == gold:
+            return c
+    return 0
+
+
+def query_coin(unique_key=None, lp="v2/floor/complete"):
+    """查目前帳號金幣；失敗回 -1。"""
+    for fresh in (True, False):
+        try:
+            t = api("/v2/user/login",
+                    {"type": "device", "deviceKey": DEVICE_KEY,
+                     "uniqueKey": unique_key or UNIQUE_KEY},
+                    lp, fresh=fresh).text
+            m = re.search(r'"coin":"?(\d+)', t)
+            if m:
+                return int(m.group(1))
+        except Exception:
+            pass
+    return -1
+
+
+def donate(guild_id, coin, unique_key=None, lp="v2/floor/complete"):
+    """捐獻金幣。回傳 (ok, 說明)。
+    注意：超過餘額時伺服器仍回 respond=1 但不扣錢，
+    所以必須比對捐前捐後金幣才能確認真實結果。
+    """
+    gid = str(guild_id or "").strip()
+    try:
+        amt = int(coin)
+    except Exception:
+        return False, "金額無效"
+    if not gid:
+        return False, "未指定公會 ID"
+    if amt <= 0:
+        return False, "金額必須大於 0"
+    before = query_coin(unique_key, lp)
+    try:
+        j = {}
+        _last = ""
+        # Calling Too Fast 時自動退避重試（2 / 4 / 6 秒）
+        for _att in range(4):
+            r = _api_auth("/v2/guild/donate", {"guildId": gid, "coin": str(amt)}, lp)
+            j = r.json()
+            if j.get("respond") == 1:
+                break
+            _last = str(j.get("errorMessage", ""))
+            if "Too Fast" in _last or "TooFast" in _last or "too fast" in _last.lower():
+                time.sleep(2 + _att * 2)
+                continue
+            return False, _last[:80] or ("respond=%s" % j.get("respond"))
+        if j.get("respond") != 1:
+            return False, "限速重試仍失敗：%s" % _last[:60]
+    except Exception as ex:
+        return False, "%s: %s" % (type(ex).__name__, str(ex)[:60])
+    time.sleep(0.3)
+    after = query_coin(unique_key, lp)
+    if before < 0 or after < 0:
+        return True, "已送出（無法核對餘額）"
+    diff = before - after
+    if diff == amt:
+        return True, "已捐獻 %s（餘額 %s → %s）" % (
+            format(amt, ","), format(before, ","), format(after, ","))
+    if diff == 0:
+        return False, "未扣款（餘額不足或公會已滿級）"
+    return True, "部分扣除 %s（要求 %s）" % (format(diff, ","), format(amt, ","))
+
+
+def guild_search(guild_id=None, lp="v2/quest/questBoard/claim"):
+    """查公會資訊；回傳 dict（含 totalRequests / newRequest / totalMembers）或 None。"""
+    gid = str(guild_id or DEFAULT_GUILD_ID).strip()
+    if not gid:
+        return None
+    try:
+        r = api("/v2/guild/search", {"guildId": gid}, lp)
+        j = r.json()
+        if j.get("respond") != 1:
+            return None
+        return (j.get("data") or {}).get("guild") or None
+    except Exception:
+        return None
+
+
+def leave_guild(guild_id=None, unique_key=None, lp="v2/guild/search", verify=True):
+    """退出公會。回傳 (ok, 說明)。"""
+    gid = str(guild_id or "").strip()
+    try:
+        r = _api_auth("/v2/guild/member/leave", {"guildId": gid} if gid else {}, lp)
+        j = r.json()
+        if j.get("respond") != 1:
+            em = str(j.get("errorMessage", ""))[:60]
+            if "Invalid Guild" not in em:
+                return False, em or ("respond=%s" % j.get("respond"))
+            # Invalid Guild 有兩種可能：已退出 or 公會 ID 錯 → 一律查 guildId 確認
+            pass
+    except Exception as ex:
+        return False, "%s: %s" % (type(ex).__name__, str(ex)[:60])
+    if not verify:
+        return True, "已退出"
+    time.sleep(0.6)
+    try:
+        t = api("/v2/user/login", {"type": "device", "deviceKey": DEVICE_KEY,
+                                   "uniqueKey": unique_key or UNIQUE_KEY},
+                "v2/guild/member/leave", fresh=True).text
+        m2 = re.search(r'"guildId":"?([^,\"]*)', t)
+        if m2 and str(m2.group(1)) in ("0", ""):
+            return True, "已退出公會"
+        return True, "已送出退出（仍顯示公會 %s）" % (m2.group(1) if m2 else "?")
+    except Exception:
+        return True, "已送出退出"
+
+
+def query_member_guild(unique_key=None, lp="v2/floor/complete"):
+    """查目前帳號的 guildId；回傳字串（"0" = 不在公會）。"""
+    try:
+        t = api("/v2/user/login", {"type": "device", "deviceKey": DEVICE_KEY,
+                                   "uniqueKey": unique_key or UNIQUE_KEY},
+                lp, fresh=True).text
+        m2 = re.search(r'"guildId":"?([^,\"]*)', t)
+        return m2.group(1) if m2 else ""
+    except Exception:
+        return ""
+
+
+def pick_max_tier(balance):
+    """依餘額挑最大的可用檔位（一次捐最多，次數最少）。"""
+    best = 0
+    for gold, coin in DONATE_TIERS:
+        if coin <= balance:
+            best = coin
+    return best
+
+
+def donate_all(guild_id, coin, unique_key=None, max_times=200, log=None, stop=None,
+               auto_tier=True):
+    """持續捐到不能捐為止。
+    優先用指定檔位；餘額不夠就降到餘額允許的最大檔。
+    不再重複查餘額（donate 內部已經比對過捐前捐後），所以每輪只需 3 次請求。
+    回傳 (次數, 總金額)。"""
+    times = 0
+    total = 0
+    first = True
+    while times < max_times:
+        if stop and stop():
+            break
+        ok, info = donate(guild_id, coin, unique_key, "v2/floor/complete")
+        if not ok:
+            em = str(info or "")
+            if auto_tier and ("餘額不足" in em or "未扣款" in em):
+                # 檔位超過餘額 → 降到最大可用檔再試
+                bal = query_coin(unique_key, "v2/floor/complete")
+                tier = pick_max_tier(bal) if bal > 0 else 0
+                if tier > 0 and tier < int(coin):
+                    if log and first:
+                        log("   餘額 %s 不足 %s，改用 %s 檔" % (
+                            format(bal, ","), format(int(coin), ","), format(tier, ",")))
+                    ok2, info2 = donate(guild_id, tier, unique_key, "v2/floor/complete")
+                    if ok2:
+                        times += 1
+                        total += tier
+                        coin = tier        # 之後都用這個較小檔
+                        first = False
+                        if log:
+                            log("   第 %d 次捐 %s　%s" % (times, format(tier, ","), info2))
+                        time.sleep(0.2)
+                        continue
+                if log:
+                    log("   餘額不足最小檔，停止")
+                break
+            if log:
+                log("   停止：%s" % em)
+            break
+        times += 1
+        total += int(coin)
+        first = False
+        if log:
+            log("   第 %d 次捐 %s　%s" % (times, format(int(coin), ","), info))
+        time.sleep(0.2)
+    return times, total
+
+
+def join_guild(guild_id=None, lp="v2/quest/questBoard/claim", verify=True):
+    """申請加入指定公會。先查再送（照 HAR 順序），可選回查待審數量。
+    公會 ID 為空時直接跳過（不申請），回傳 (False, 說明)。"""
+    gid = str(guild_id).strip() if guild_id else ""
+    if not gid:
+        return False, "未指定公會 ID（不申請）"
+    try:
+        before = guild_search(gid, lp)
+        # 照 HAR 順序：先 search，再用 lastRequestPath=v2/guild/search 送出
+        # 高並發時伺服器會限速／丟包，重試 3 次（每次退避）
+        r = None
+        j = {}
+        _last = ""
+        for _att in range(3):
+            r = _api_auth("/v2/guild/request/send", {"guildId": gid}, "v2/guild/search")
+            j = r.json()
+            if j.get("respond") == 1:
+                break
+            _last = str(j.get("errorMessage", "")) or ("respond=%s" % j.get("respond"))
+            time.sleep(1.2 + _att * 1.0)
+        if j.get("respond") != 1:
+            return False, _last[:80]
+        if not verify:
+            return True, gid
+        time.sleep(1.5)
+        after = guild_search(gid, "v2/guild/request/send")
+        if before and after:
+            b1 = int(before.get("totalRequests") or 0)
+            a1 = int(after.get("totalRequests") or 0)
+            b2 = int(before.get("newRequest") or 0)
+            a2 = int(after.get("newRequest") or 0)
+            if a1 > b1 or a2 > b2:
+                return True, "已送出（待審 %s→%s）" % (b1, a1)
+            return True, "已送出（待審數量未變 %s，可能已申請過或已滿）" % a1
+        return True, "已送出（無法回查）"
+    except Exception as ex:
+        return False, "%s: %s" % (type(ex).__name__, str(ex)[:60])
+
+
+def farm_account(uid, rounds, floor_id=None, waves=0, floors_list=None, stop=None, on_round=None,
+                 until_no_diamond=False, unique_key=None):
+    """刷單一帳號。
+    floor_id=None 且有 floors_list → 章節模式（每輪把所有勾選關卡各打一次）
+    floor_id=None 且無 floors_list   → 固定模式（reset→7640→7707）
+    有 floor_id                      → 自訂關卡
+    回傳 {"ok","rounds","coin","exp","level","error"}"""
+    accs = load_accounts()
+    acc = None
+    for a in accs:
+        if str(a.get("uid")) == str(uid):
+            acc = a
+            break
+    if not acc:
+        return {"ok": False, "rounds": 0, "coin": 0, "exp": 0, "error": "帳號不存在"}
+
+    switch_account({"uid": acc.get("uid", ""), "session": acc.get("session", ""),
+                    "jwt": acc.get("jwt", ""), "cookie": acc.get("cookie", ""),
+                    "deviceKey": acc.get("deviceKey", ""),
+                    "uniqueKey": acc.get("uniqueKey", ""),
+                    "loginToken": acc.get("loginToken", "")})
+    if acc.get("deviceKey"):
+        DEVICE_KEY = acc["deviceKey"]
+        globals()["DEVICE_KEY"] = acc["deviceKey"]
+    globals()["SYS_INFO"] = acc.get("sysInfo") or sysinfo_for(globals()["DEVICE_KEY"])
+    tpl = acc.get("templates") or {}
+    for key, name in (("enter", "TPL_ENTER"), ("complete", "TPL_COMPLETE"),
+                      ("story_complete", "TPL_STORY_COMPLETE")):
+        if isinstance(tpl.get(key), dict) and tpl[key]:
+            globals()[name] = tpl[key]
+    if acc.get("aaMode") == "new" and acc.get("cardGuid"):
+        globals()["NEW_CARD_GUID"] = acc["cardGuid"]
+        globals()["CARD_GUID"] = acc["cardGuid"]
+    else:
+        globals()["NEW_CARD_GUID"] = ""
+        if acc.get("cardGuid"):
+            globals()["CARD_GUID"] = acc["cardGuid"]
+
+    try:
+        relogin()
+    except Exception:
+        pass
+
+    guid = acc.get("cardGuid", "")
+    coin_sum = exp_sum = 0
+    ok = 0
+    level = acc.get("level") or ""
+    helper_cache = {}
+
+    # 本輪要打的關卡清單
+    if floors_list:
+        base_targets = [(str(a), int(b) or 0) for a, b in floors_list]
+    elif floor_id is None:
+        base_targets = [("7640", 10)]
+    else:
+        _wv = waves
+        if not _wv:
+            _fi = get_floor_info(str(floor_id))
+            if not _fi:
+                # 內建表還沒載入（例如活動關卡），懶加載一次再查
+                try:
+                    load_floor_table()
+                except Exception:
+                    pass
+                _fi = get_floor_info(str(floor_id))
+            _wv = (_fi.get("waves") if _fi else 0) or 5
+        base_targets = [(str(floor_id), int(_wv))]
+
+    total_target = rounds * len(base_targets)
+
+    costs = []
+    _st0 = acc.get("stamina")
+    if _st0 is None and acc.get("diamond") is not None:
+        _st0 = None
+    stamina_now = [int(_st0) if str(_st0 or "").isdigit() else 0]
+    coin_now = [0]
+
+    def do_floor(fid, wv):
+        """打一關，回傳 (ok, coin, exp)。"""
+        if fid == "7640" and not floors_list:
+            _api_auth("/v2/summoner/card/reset",
+                      {"cardGuid": guid, "clientTime": str(int(time.time()))}, "v2/floor/complete")
+        if fid not in helper_cache:
+            helper_cache[fid] = find_helper(fid, "v2/floor/complete")
+        hu, hc = helper_cache[fid]
+        if not hc or hc.count("|") < 5 or hc.rstrip().endswith("|"):
+            hu, hc = hu or "0", DEFAULT_HELPER_CARD
+        p = dict(TPL_ENTER)
+        p.update({"floorId": fid, "team": get_team()[0], "teamId": get_team()[1],
+                  "aa": get_aa(fid), "helperUid": hu, "clientHelperCard": hc})
+        # 黃金之日等活動關不需要 reset，lastRequestPath 要用上一個真實請求
+        _lp_enter = "v2/summoner/card/reset" if (fid == "7640" and not floors_list) else "v2/floor/complete"
+        m = None
+        for _try in range(3):
+            r = _api_auth("/floor/enter", p, _lp_enter)
+            m = re.search(r'"floorHash":"([a-f0-9]{32})"', r.text)
+            if m:
+                break
+            em = str(r.json().get("errorMessage", ""))
+            if "Not enough stamina" in em:
+                try:
+                    rr = _api_auth("/v2/user/diamond/restore/stamina", None, "floor/enter")
+                    if rr.json().get("respond") == 1:
+                        print("      [do_floor] %s 體力不足→吃石回體，重試本關" % fid, flush=True)
+                        time.sleep(0.8)
+                        continue
+                except Exception:
+                    pass
+            print("      [do_floor] %s enter失敗 respond=%s err=%s" % (
+                fid, r.json().get("respond"), em[:50]), flush=True)
+            break
+        if not m:
+            time.sleep(0.6)
+            return False, 0, 0
+        bf = dict(TPL_COMPLETE)
+        bf["aa"] = get_aa(fid); bf["fg"] = bf["aa"]
+        bf["team"] = get_team()[0]; bf["floorId"] = fid
+        bf["waves"] = str(wv); bf["f"] = str(wv)
+        bf["floorHash"] = m.group(1); bf["clientTime"] = str(int(time.time()))
+        for kk in ("bl", "bm", "bn", "bo", "bp", "bq", "br"):
+            cur = bf.get(kk, "") or ""
+            ps = [x for x in cur.split(",") if x]
+            bf[kk] = ",".join([ps[0] if ps else "0|0|0|0|0|0"] * wv)
+        r2 = _api_auth("/v2/floor/complete", bf, "floor/enter")
+        j2 = r2.json()
+        if j2.get("respond") != 1:
+            print("      [do_floor] %s complete失敗 respond=%s err=%s" % (
+                fid, j2.get("respond"), str(j2.get("errorMessage", ""))[:50]), flush=True)
+            time.sleep(0.6)
+            return False, 0, 0
+        t = r2.text
+        c = int(re.search(r'"coinGain":(\d+)', t).group(1)) if re.search(r'"coinGain":(\d+)', t) else 0
+        e = int(re.search(r'"expGain":(\d+)', t).group(1)) if re.search(r'"expGain":(\d+)', t) else 0
+        lv = (j2.get("user") or {}).get("level")
+        nonlocal level
+        if lv:
+            level = str(lv)
+        _cn = re.search(r'"coin":(\d+)', t)
+        if _cn:
+            coin_now[0] = int(_cn.group(1))
+        for _pat in (r'"currentStamina":(\d+)', r'"stamina":"?(\d+)'):
+            _mm = re.search(_pat, t)
+            if _mm:
+                stamina_now[0] = int(_mm.group(1))
+                break
+        if fid == "7640" and not floors_list:
+            r3 = _api_auth("/v2/floor/story/enter", {"floorId": "7707"}, "v2/floor/complete")
+            m3 = re.search(r'"floorHash":"([a-f0-9]{32})"', r3.text)
+            if m3:
+                sc = dict(TPL_STORY_COMPLETE)
+                sc["floorHash"] = m3.group(1)
+                sc["clientTime"] = str(int(time.time()))
+                if globals().get("NEW_CARD_GUID"):
+                    sc["summonerCardGuid"] = globals()["NEW_CARD_GUID"]
+                _api_auth("/v2/floor/story/complete", sc, "v2/floor/story/enter")
+        return True, c, e
+
+    _dia_left = [None]
+    for i in range(1, rounds + 1):
+        if stop and stop():
+            break
+        # 勾「刷到魔法石歸零」時，每 5 輪查一次，歸零就停
+        if until_no_diamond and i % 5 == 1:
+            try:
+                _d = query_diamond(unique_key, "v2/floor/complete")
+                if _d is not None and _d >= 0:
+                    _dia_left[0] = _d
+                    if _d <= 0:
+                        break
+            except Exception:
+                pass
+        if i % 120 == 1 and i > 1:
+            try:
+                relogin()
+            except Exception:
+                pass
+        for fid, wv in base_targets:
+            if stop and stop():
+                break
+            _t_round = time.time()
+            try:
+                good, c, e = do_floor(fid, wv)
+            except Exception:
+                time.sleep(0.8)
+                continue
+            if good:
+                ok += 1
+                coin_sum += c
+                exp_sum += e
+                costs.append(time.time() - _t_round)
+                if on_round and (ok % 3 == 0 or ok == total_target):
+                    on_round(ok, total_target, coin_sum, exp_sum, level, {
+                        "speed": round(sum(costs) / len(costs), 2) if costs else 0,
+                        "fastest": round(min(costs), 1) if costs else 0,
+                        "slowest": round(max(costs), 1) if costs else 0,
+                        "last": round(costs[-1], 1) if costs else 0,
+                        "stamina": stamina_now[0],
+                        "coinNow": coin_now[0],
+                    })
+            time.sleep(0.2)
+
+    _fast = min(costs) if costs else 0
+    _slow = max(costs) if costs else 0
+    return {"ok": True, "rounds": ok, "total": total_target,
+            "coin": coin_sum, "exp": exp_sum, "level": level,
+            "speed": round(sum(costs) / len(costs), 2) if costs else 0,
+            "fastest": round(_fast, 1), "slowest": round(_slow, 1),
+            "stamina": stamina_now[0], "diamond": _dia_left[0], "error": ""}
+
+
 class TOSBot:
     """GUI 與工作執行緒控制器；網路請求流程維持原版。"""
 
