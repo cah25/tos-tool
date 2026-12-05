@@ -1,0 +1,35 @@
+name: 補申請未加入
+
+on:
+  workflow_dispatch:
+    inputs:
+      guild:
+        description: '公會 ID'
+        required: true
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  reapply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests pycryptodome
+      - name: 補申請
+        env:
+          GUILD_ID: ${{ inputs.guild }}
+        run: python cli.py reapply "$GUILD_ID"
+      - name: 回寫
+        if: always()
+        run: |
+          git config user.name  "tos-bot"
+          git config user.email "tos-bot@users.noreply.github.com"
+          git add data || true
+          if git diff --cached --quiet; then echo "沒有變更"; else
+            git commit -m "補申請 $(date -u +%Y-%m-%dT%H:%MZ)"; git push; fi
