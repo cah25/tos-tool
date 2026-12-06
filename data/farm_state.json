@@ -1,24 +1,24 @@
 {
   "uid": "1036152774",
-  "rounds": 766,
-  "coin": 5329947,
-  "exp": 3791700,
+  "rounds": 1166,
+  "coin": 8185696,
+  "exp": 5771700,
   "floorId": "7640",
-  "lastRun": 1796541411,
+  "lastRun": 1796588513,
   "startedAt": 0,
-  "startedRun": 1796541411,
+  "startedRun": 1796588513,
   "thisRun": 400,
   "thisRunTarget": 400,
-  "updatedAt": 1796542795,
+  "updatedAt": 1796589884,
   "lastLog": [
     "[啟動] UID 1036152774，目標 400 輪，回體=diamond"
   ],
-  "speed": 3.24,
-  "thisCoin": 2743445,
+  "speed": 3.2,
+  "thisCoin": 2855749,
   "thisExp": 1980000,
-  "level": "265",
+  "level": "281",
   "diamond": 197,
-  "coinNow": 16336931,
-  "stamina": 121,
-  "finishedAt": 1796542795
+  "coinNow": 19192680,
+  "stamina": 143,
+  "finishedAt": 1796589884
 }
