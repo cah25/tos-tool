@@ -319,6 +319,10 @@ def cmd_import(b64_or_path):
         "loginToken": info.get("loginToken", ""),
         "sysInfo": info.get("sysInfo", ""),
         "cardUpdated": info.get("cardUpdated", ""),
+        # 版本隨 HAR 自動更新（不用再手改常數）
+        "version": info.get("version", ""),
+        "versionKey": info.get("versionKey", ""),
+        "revision": info.get("revision", ""),
         "cardGuid": info.get("cardGuid", ""),
         "aaMode": "template",                 # 用 HAR 裡的隊伍
         "templates": info.get("templates") or {},

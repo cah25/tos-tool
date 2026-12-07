@@ -1083,10 +1083,19 @@
         var lt = resp_all.match(/"loginToken":"([a-f0-9]{16,64})"/);
         if(lt) loginToken = lt[1];
       }
+      // 版本資訊（從解密後的模板取，這是全自動更新的來源）
+      var vVersion = '', vKey = '', vRev = '';
+      ['enter','complete','story_complete'].forEach(function(k){
+        var t = templates[k] || {};
+        if(!vVersion && t.version) vVersion = String(t.version);
+        if(!vKey && t.versionKey) vKey = String(t.versionKey);
+        if(!vRev && t.revision) vRev = String(t.revision);
+      });
       var info = { uid: uid, session: session, jwt: jwt, cookie: cookie,
                    deviceKey: deviceKey, cardGuid: cardGuid,
                    uniqueKey: uniqueKey, sysInfo: sysInfo,
                    loginToken: loginToken, cardUpdated: cardUpdated,
+                   version: vVersion, versionKey: vKey, revision: vRev,
                    templates: templates };
       return info;
     });
