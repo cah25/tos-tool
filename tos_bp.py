@@ -22,10 +22,17 @@ FLOOR = "12960"
 GOOD300 = {21}
 COST = 1000000
 
+# 模板 -> (檔位描述, 補充備註)
+# 備註是從 consolidatedParameterValues 的 type 參數 + maxProgress 反推的
 TPL = {
-    21: "300EXP/5進度", 22: "300EXP/?進度", 12: "300EXP/250進度",
-    17: "100EXP/10進度", 18: "100EXP/80進度", 4: "100EXP/200進度",
-    6: "50EXP/40進度", 5: "50EXP/85進度",
+    21: ("300EXP", "5進度", "5combo"),
+    22: ("300EXP", "?進度", ""),
+    12: ("300EXP", "250進度", ""),
+    17: ("100EXP", "10進度", ""),
+    18: ("100EXP", "80進度", ""),
+    4:  ("100EXP", "200進度", ""),
+    6:  ("50EXP", "40進度", ""),
+    5:  ("50EXP", "85進度", ""),
 }
 
 
@@ -68,9 +75,19 @@ def qualified(m):
 
 
 def desc(m):
+    """一行描述：tpl編號 + 檔位 + 進度 + 備註 + 當前進度"""
     t = tpl_of(m)
-    return "tpl%-3s %-14s %s/%s" % (
-        t, TPL.get(t, "?"), m.get("progress"), m.get("maxProgress"))
+    lvl, prog, note = TPL.get(t, ("?EXP", "?進度", ""))
+    base = "tpl%-3s %s/%-8s %s/%s" % (
+        t, lvl, prog, m.get("progress"), m.get("maxProgress"))
+    if note:
+        return base + "  [" + note + "]"
+    return base
+
+
+def desc_long(m):
+    """完整版（給 list 用）：帶上 missionId 前 8 碼"""
+    return "%-8s %s" % (m.get("missionId", "")[:8], desc(m))
 
 
 def info(c):
@@ -136,34 +153,109 @@ def complete(c, verbose=True):
 
 
 def _pick(ms, need21, need100):
+    """挑下一個要刷的槽。檔位是鎖死的，不會跨檔。
+
+    實測規則：
+        50 槽  → 刷新只會出 50 / 100
+        100 槽 → 刷新只會出 50 / 100
+        300 槽 → 刷新只會出 300（tpl12 / tpl21 / tpl22）
+
+    所以：
+      · 要 tpl21 → 只能刷 300 槽，沒有 300 槽就是做不到
+      · 要 100EXP → 只能刷 50 槽（刷 100 槽只會變回 50，白花錢）
+
+    優先序（省金幣）：
+      ① 非 tpl21 的 300EXP 槽 → 換成 tpl21
+      ② 50EXP 槽               → 換成 100EXP
+    """
+    def ok(m):
+        """可以拿去刷的槽：未完成、且不是已達標的模板。"""
+        if m.get("isCompleted"):
+            return False
+        if exp_of(m) >= 300:
+            return tpl_of(m) != 21          # tpl21 鎖死，絕不刷
+        if exp_of(m) == 100:
+            return False                    # 已合格，鎖死
+        return True                         # 50 檔可以刷
+
+    # ① 要 tpl21：只挑「非 tpl21 的 300 槽」
     if need21 > 0:
-        x = [m for m in ms if exp_of(m) >= 300 and tpl_of(m) != 21]
+        x = [m for m in ms if exp_of(m) >= 300 and tpl_of(m) != 21 and ok(m)]
         if x:
             return x[0]
+
+    # ② 要 100EXP：只挑「50 槽」（100 槽刷了只會變回 50，鎖死不碰）
     if need100 > 0:
-        x = [m for m in ms if exp_of(m) == 50]
+        x = [m for m in ms if exp_of(m) == 50 and ok(m)]
         if x:
             return x[0]
-    if need21 > 0:
-        x = [m for m in ms if exp_of(m) == 100]
-        if x:
-            return x[0]
+
+    # 沒有可刷的就收手，不會拿已合格的東西去冒險
     return None
 
 
-def goal(c, want100=7, want21=1, budget=0):
-    """一直刷到「want100 個 100EXP + want21 個 tpl21」。budget=0 不限。"""
+def goal(c, want100=7, want21=1, budget=0, max_spend=50):
+    """一直刷到「want100 個 100EXP + want21 個 tpl21」。
+
+    budget     : 最多刷幾次，0 = 用 max_spend 當上限
+    max_spend  : 預算上限（次數），每次刷新 100 萬金幣，預設 50 次 = 5000 萬
+
+    重點：任務槽不一定滿 8 個。若 want100 + want21 超過實際槽數，
+    自動按實際槽數封頂，避免為了湊不存在的數量而把已經合格的 100EXP 刷掉。
+    """
+    if budget <= 0:
+        budget = max_spend
+    print("預算上限：%d 次（每次 100 萬，最多花 %d 萬金幣）" % (budget, budget * 100), flush=True)
+
     used = 0
-    while budget == 0 or used < budget:
+    stall = 0          # 連續幾輪沒有任何進展
+    r300 = 0           # 300 槽被刷了幾次（防止一直刷不到 tpl21）
+    MAX_STALL = 6      # 連續 6 輪沒進展就停
+    MAX_300 = 30       # 300 槽最多刷 30 次（約 3000 萬），還沒出 tpl21 就停
+    while used < budget:
         _bp, ms = info(c)
+        if not ms:
+            print("沒有任務（冷卻中）", flush=True)
+            return False
+        if stall >= MAX_STALL:
+            print("連續 %d 輪沒有任何進展 -> 停手（避免空轉燒金幣）" % stall, flush=True)
+            return False
+        if r300 >= MAX_300:
+            print("300 槽已刷 %d 次仍未出 tpl21 -> 停手" % r300, flush=True)
+            return False
+        total = len(ms)
+        # 300 檔只要 tpl21：場上有幾個 300 槽，就要幾個 tpl21。
+        # 使用者明確要求「300 槽只要 21，其他兩個(tpl12/tpl22)都要刷掉」，
+        # 所以 w21 至少等於場上 300 槽的數量，tpl12/tpl22 全部換成 tpl21。
+        n300 = sum(1 for m in ms if exp_of(m) >= 300)
+        # tpl21 在場上只能有一個（同一個模板不會同時出現兩次）。
+        # 所以就算場上有 2、3 個 300 槽，目標也只能是 1 個 tpl21。
+        # 若不封頂，會永遠缺一個而無限刷、燒光金幣。
+        w21 = max(want21, n300 if n300 > 0 else 0)
+        w21 = min(w21, 1, total)
+        # 關鍵：實測確認 50/100 槽刷新不會跳出 300EXP。
+        # 場上連一個 300EXP 槽都沒有時，tpl21 目標就不可能達成，
+        # 自動放棄它，專心把 50 刷成 100，別拿金幣去賭死路。
+        has300 = any(exp_of(m) >= 300 for m in ms)
+        if w21 > 0 and not has300:
+            print("本批任務沒有 300EXP 槽 -> 刷不出 tpl21，改為只把 100EXP 刷滿",
+                  flush=True)
+            w21 = 0
+        w100 = min(want100, max(0, total - w21))
         n100 = sum(1 for m in ms if exp_of(m) == 100)
         n21 = sum(1 for m in ms if exp_of(m) >= 300 and tpl_of(m) == 21)
-        if n100 >= want100 and n21 >= want21:
-            print("達標：100EXP %d，tpl21 %d（用了 %d 次）" % (n100, n21, used), flush=True)
+        if n100 >= w100 and n21 >= w21:
+            print("達標：共 %d 槽，100EXP %d/%d，tpl21 %d/%d（用了 %d 次）"
+                  % (total, n100, w100, n21, w21, used), flush=True)
             return True
-        tgt = _pick(ms, max(0, want21 - n21), max(0, want100 - n100))
+        before = (n100, n21)
+        tgt = _pick(ms, max(0, w21 - n21), max(0, w100 - n100))
         if tgt is None:
-            print("沒有可刷的槽", flush=True)
+            if n21 < w21:
+                print("缺 tpl21，但場上沒有可刷的槽（沒有 300 檔或已刷完）", flush=True)
+            else:
+                print("沒有可刷的槽（100EXP %d/%d，tpl21 %d/%d）"
+                      % (n100, w100, n21, w21), flush=True)
             return False
         b4 = desc(tgt)
         okk, err, new = refresh(c, tgt["missionId"])
@@ -174,14 +266,25 @@ def goal(c, want100=7, want21=1, budget=0):
                 return False
             time.sleep(2)
             continue
+        if exp_of(tgt) >= 300:
+            r300 += 1
         hit = ""
         if new and exp_of(new) >= 300 and tpl_of(new) == 21:
             hit = "  **tpl21!"
         elif new and exp_of(new) == 100:
             hit = "  OK"
-        print("[%d] %s  %s -> %s%s" % (
-            used, tgt["missionId"][:8], b4, desc(new) if new else "?", hit), flush=True)
+        # 有沒有進展：不合格的變合格，才算
+        if hit:
+            stall = 0
+        else:
+            stall += 1
+        print("[%d] %s  %s -> %s%s%s" % (
+            used, tgt["missionId"][:8], b4,
+            desc(new) if new else "?",
+            hit, "" if hit else "  (無進展 %d/%d)" % (stall, MAX_STALL)), flush=True)
         time.sleep(0.7)
+
+    print("已達預算上限 %d 次（花費約 %d 萬金幣），停手" % (budget, budget), flush=True)
     return False
 
 
@@ -224,7 +327,7 @@ def _save(bp, ms):
         pass
 
 
-def run(uid=None, want100=7, want21=1, cycles=0, mode="auto"):
+def run(uid=None, want100=7, want21=1, cycles=0, mode="auto", max_spend=50):
     c = _core(uid)
 
     if mode == "list":
@@ -234,6 +337,7 @@ def run(uid=None, want100=7, want21=1, cycles=0, mode="auto"):
         print("season=%s level=%s exp=%s" % (
             bp.get("seasonId"), bp.get("level"), bp.get("exp")), flush=True)
         print("100EXP x%d  tpl21 x%d  共%d槽" % (n100, n21, len(ms)), flush=True)
+        print("（[5combo] = tpl21，300EXP 只要這一種）", flush=True)
         for m in ms:
             print("  %-10s %-30s %s" % (
                 m["missionId"][:10], desc(m), "OK" if qualified(m) else "刷"), flush=True)
@@ -241,7 +345,7 @@ def run(uid=None, want100=7, want21=1, cycles=0, mode="auto"):
         return 0
 
     if mode == "goal":
-        ok = goal(c, want100, want21, 0)
+        ok = goal(c, want100, want21, 0, max_spend)
         bp, ms = info(c)
         _save(bp, ms)
         return 0 if ok else 1

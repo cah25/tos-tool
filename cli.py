@@ -744,9 +744,11 @@ def main():
         w100 = int(sys.argv[4]) if len(sys.argv) > 4 and str(sys.argv[4]).strip().isdigit() else 7
         w21 = int(sys.argv[5]) if len(sys.argv) > 5 and str(sys.argv[5]).strip().isdigit() else 1
         cyc = int(sys.argv[6]) if len(sys.argv) > 6 and str(sys.argv[6]).strip().isdigit() else 0
+        bud = int(sys.argv[7]) if len(sys.argv) > 7 and str(sys.argv[7]).strip().isdigit() else 50
         try:
             import tos_bp
-            return tos_bp.run(uid=uid, want100=w100, want21=w21, cycles=cyc, mode=mode)
+            return tos_bp.run(uid=uid, want100=w100, want21=w21, cycles=cyc,
+                              mode=mode, max_spend=bud)
         except Exception as e:
             print("通行證錯誤：%s" % e, flush=True)
             return 1
