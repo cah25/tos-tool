@@ -1,0 +1,17 @@
+{
+ "updatedAt": 1796699560,
+ "seasonId": 65,
+ "level": 4,
+ "exp": 550,
+ "missions": [
+  {
+   "id": "d17b3afe",
+   "tpl": 12,
+   "exp": 300,
+   "progress": 0,
+   "max": 250,
+   "desc": "300EXP/250進度",
+   "ok": false
+  }
+ ]
+}
