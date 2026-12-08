@@ -112,10 +112,13 @@ uid / session / jwt / cookie / deviceKey / cardGuid / 三個模板
 ## 檔案結構
 
 ```
-.github/workflows/open.yml   開箱流程
+.github/workflows/*.yml      各種雲端流程（開箱 / 刷關 / 捐獻 / 通行證…）
 cli.py                       命令列入口
 tos_core.py                  加密與請求層（原本的程式）
+tos_bp.py                    戰鬥通行證模組
 data/accounts.json           帳號資料（Actions 會自動 commit）
+data/bp_complete.json        真實 10 波戰鬥數據（一鍵完成用）
+data/bp_state.json           通行證任務快照（網頁讀這個顯示）
 index.html                   手機看板
 ```
 
@@ -144,6 +147,76 @@ python cli.py farm 50         # 刷 50 輪固定模式
 python cli.py farm 50 1036149574          # 指定帳號
 python cli.py farm 20 1036149574 12960    # 自訂關卡
 ```
+
+## 戰鬥通行證
+
+四支命令，都是 `bp` 子命令：
+
+```bash
+python cli.py bp list [uid]                        # 讀當前 8 個任務槽
+python cli.py bp goal [uid] [want100] [want21]     # 刷到「N個100EXP + M個tpl21」達標才停
+python cli.py bp done [uid]                        # 一鍵完成（回傳 10 波戰鬥資料）
+python cli.py bp auto [uid] [want100] [want21] [cycles]   # 刷→完成→等冷卻 全自動
+```
+
+網頁上「🏅 戰鬥通行證」卡片，按鈕對應上面四支。`auto` 的 `cycles` 給 `0` 就是跑到沒金幣或沒進展才停。
+
+### 模板判定
+
+| 模板 | EXP | 進度 | 合格 |
+|---|---|---|---|
+| **tpl21** | **300** | **5** | **是（唯一認的 300）** |
+| tpl22 | 300 | 5 | 否 |
+| tpl12 | 300 | 250 | 否 |
+| tpl17 | 100 | 10 | 是 |
+| tpl18 | 100 | 80 | 是 |
+| tpl4 | 100 | 200 | 是 |
+| tpl6 | 50 | 40 | 否 |
+| tpl5 | 50 | 85 | 否 |
+
+**300 檔刷了還是 300 檔，但模板會換** —— 這是把 250 進度換成 5 進度的唯一辦法。實測 `tpl12 → tpl21` 一次就中。
+
+### 機率與成本
+
+32 次刷新實測：
+
+| 單次刷新出 | 占比 |
+|---|---|
+| 100EXP | 65.6% |
+| 50EXP | 21.9% |
+| 300EXP | 12.5%（其中 tpl21 約 4%） |
+
+**刷新每次 100 萬金幣**（`consumeOption = 1#4,0,1000000`）。帳號有每日免費額度，用完每次扣 100 萬。
+
+| 想湊 | 期望次數 | 金幣 |
+|---|---|---|
+| 已有 tpl21，補 3 個 50EXP | ~5 次 | 500 萬 |
+| 已有 tpl21，補 7 個 50EXP | ~11 次 | 1100 萬 |
+| 沒 tpl21，要從 300 檔刷 | ~25 次 | 2500 萬 |
+| 從零開始 | ~34 次 | 3400 萬 |
+
+**`bp goal` 不設次數上限，金幣夠就一路刷到達標。**
+
+### 一鍵完成的原理
+
+```
+① POST /floor/enter       floorId=12960  → 拿 floorHash
+② POST /v2/floor/complete floorId + 新 floorHash + 真實 10 波數據
+```
+
+**第 ② 步必須是完整的 10 波**（`waves=10`、`ca` 10 個元素、`bl`~`br` 10 組）。
+
+用 4 波空模板硬塞 `waves=10`，伺服器會回 `respond:1` 但任務進度完全不動 —— 它認得出資料不自洽。
+
+`data/bp_complete.json` 是從真實打通解出來的 98 欄位，只改 `floorId` / `floorHash` / `clientTime`，其餘原樣。**所以不需要抓包。**
+
+實測：完成 7 個任務、`coinGain=3625`（跟真打一場完全一致）、level 1→4、exp 0→550。
+
+### 注意
+
+- **刷新每次 100 萬金幣**，一鍵完成不收費（只拿關卡基礎金幣 ≈3625）
+- 任務全完成後等 `nextMissionCountDown`，約 4 小時出新任務
+- 遊戲和腳本不能同時在線，後發的會頂掉前面的（`respond:0 You have signed in another device`）
 
 ## 注意
 

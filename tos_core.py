@@ -15,7 +15,7 @@ import hashlib, hmac, base64, json, time, random, urllib.parse, os, sys, re, thr
 # 取值方式：跑 tos_read_version.js，讀 MVersion.DisplayVersion / VersionKey
 # ══════════════════════════════════════════════════════════
 APP_VERSION = "2026.700"
-APP_VERSION_KEY = "MGIwNTdlYmI5NWQ0"
+APP_VERSION_KEY = "Njg2YmRmMjZjMGRl"
 APP_REVISION = "27833"
 
 import requests

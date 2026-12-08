@@ -29,6 +29,10 @@
   python3 cli.py status                                   列出帳號
   python3 cli.py import <HAR 路徑或 base64>               匯入帳號
   python3 cli.py probe [uid]                              探測帳號狀態
+  python3 cli.py bp list [uid]                            戰鬥通行證：列出當前 8 個任務
+  python3 cli.py bp goal [uid] [want100] [want21]         戰鬥通行證：刷到「N個100EXP + M個tpl21」達標
+  python3 cli.py bp done [uid]                            戰鬥通行證：一鍵完成（回傳 10 波戰鬥資料）
+  python3 cli.py bp auto [uid] [want100] [want21] [cycles]  戰鬥通行證：刷→完成→等冷卻 全自動
 
 環境變數:
   GUILD_ID        目標公會 ID（也接受 tos_config.json 的 values.GUILD_ID）
@@ -734,6 +738,18 @@ def main():
         return cmd_open(int(sys.argv[2]) if len(sys.argv) > 2 else 10)
     if cmd == "probe":
         return cmd_probe(sys.argv[2] if len(sys.argv) > 2 else None)
+    if cmd == "bp":
+        mode = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2].strip() else "list"
+        uid = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3].strip() not in ("", "-") else None
+        w100 = int(sys.argv[4]) if len(sys.argv) > 4 and str(sys.argv[4]).strip().isdigit() else 7
+        w21 = int(sys.argv[5]) if len(sys.argv) > 5 and str(sys.argv[5]).strip().isdigit() else 1
+        cyc = int(sys.argv[6]) if len(sys.argv) > 6 and str(sys.argv[6]).strip().isdigit() else 0
+        try:
+            import tos_bp
+            return tos_bp.run(uid=uid, want100=w100, want21=w21, cycles=cyc, mode=mode)
+        except Exception as e:
+            print("通行證錯誤：%s" % e, flush=True)
+            return 1
     if cmd == "status":
         return cmd_status()
     if cmd == "import":

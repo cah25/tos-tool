@@ -241,6 +241,65 @@
 
   <div class="card">
     <div class="row" style="justify-content:space-between">
+      <div style="font-size:14px;font-weight:700">🏅 戰鬥通行證</div>
+      <span class="tag" id="bp-tag">-</span>
+    </div>
+    <div class="hint" style="margin-top:6px">
+      刷任務槽 → 一鍵完成（回傳 10 波戰鬥）。刷新每次 100 萬金幣。
+    </div>
+
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <div style="flex:1;min-width:100px">
+        <div class="hint" style="margin:0 0 4px">100EXP 要幾個</div>
+        <select id="bp-w100" style="width:100%;padding:8px;border-radius:8px;
+                background:#161221;color:#e8e0f0;border:1px solid var(--border)">
+          <option value="7" selected>7 個</option>
+          <option value="8">8 個</option>
+          <option value="6">6 個</option>
+          <option value="5">5 個</option>
+        </select>
+      </div>
+      <div style="flex:1;min-width:100px">
+        <div class="hint" style="margin:0 0 4px">tpl21 要幾個</div>
+        <select id="bp-w21" style="width:100%;padding:8px;border-radius:8px;
+                background:#161221;color:#e8e0f0;border:1px solid var(--border)">
+          <option value="1" selected>1 個</option>
+          <option value="0">0 個（全 100EXP）</option>
+          <option value="2">2 個</option>
+        </select>
+      </div>
+      <div style="flex:1;min-width:100px">
+        <div class="hint" style="margin:0 0 4px">auto 跑幾輪</div>
+        <select id="bp-cycles" style="width:100%;padding:8px;border-radius:8px;
+                background:#161221;color:#e8e0f0;border:1px solid var(--border)">
+          <option value="0" selected>不限（到達標才停）</option>
+          <option value="1">1 輪</option>
+          <option value="3">3 輪</option>
+          <option value="10">10 輪</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="btn ghost" id="bp-list" style="flex:1;margin:0;font-size:13px">📋 讀任務</button>
+      <button class="btn ghost" id="bp-goal" style="flex:1;margin:0;font-size:13px">🔄 刷到達標</button>
+      <button class="btn ghost" id="bp-done" style="flex:1;margin:0;font-size:13px">⚡ 一鍵完成</button>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn" id="bp-auto" style="flex:2;margin:0">▶ 自動循環（刷→完成→等冷卻）</button>
+      <button class="btn ghost" id="bp-stop" style="flex:1;margin:0">■ 停止</button>
+    </div>
+
+    <div class="hint" id="bp-state" style="margin-top:10px"></div>
+    <div id="bp-list-box" style="margin-top:10px"></div>
+    <pre id="bp-log" style="display:none;margin:10px 0 0;padding:10px 12px;
+         background:#161221;border:1px solid var(--border);border-radius:10px;
+         font-size:11.5px;line-height:1.7;color:#c9bcd9;white-space:pre-wrap;
+         word-break:break-all;max-height:220px;overflow:auto"></pre>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
       <div style="font-size:14px;font-weight:700">執行日誌</div>
       <span class="tag" id="lg-state">-</span>
     </div>
@@ -878,6 +937,68 @@
     dispatch('diamond.yml', { uid: localStorage.getItem('tos_pick_uid') || '' },
              document.getElementById('farm-state'));
   });
+
+  // ── 戰鬥通行證 ──────────────────────────────────────
+  function bpDispatch(mode){
+    var st = document.getElementById('bp-state');
+    var inputs = {
+      mode: mode,
+      uid: localStorage.getItem('tos_pick_uid') || '',
+      want100: document.getElementById('bp-w100').value,
+      want21: document.getElementById('bp-w21').value,
+      cycles: document.getElementById('bp-cycles').value
+    };
+    dispatch('battlepass.yml', inputs, st);
+    var tag = document.getElementById('bp-tag');
+    tag.textContent = '執行中';
+  }
+  document.getElementById('bp-list').addEventListener('click', function(){ bpDispatch('list'); });
+  document.getElementById('bp-goal').addEventListener('click', function(){ bpDispatch('goal'); });
+  document.getElementById('bp-done').addEventListener('click', function(){ bpDispatch('done'); });
+  document.getElementById('bp-auto').addEventListener('click', function(){ bpDispatch('auto'); });
+  document.getElementById('bp-stop').addEventListener('click', function(){
+    document.getElementById('bp-state').textContent = '停止要在 GitHub Actions 頁面取消該次執行';
+    document.getElementById('bp-state').style.color = 'var(--warn)';
+  });
+
+  function bpRender(){
+    var box = document.getElementById('bp-list-box');
+    fetch('data/bp_state.json?t=' + Date.now())
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){
+        if(!d){ box.textContent = ''; return; }
+        var tag = document.getElementById('bp-tag');
+        tag.textContent = 'Lv' + (d.level||'-') + ' · ' + (d.exp||0) + ' EXP';
+        var ms = d.missions || [];
+        var n100 = 0, n21 = 0;
+        ms.forEach(function(m){
+          if(m.exp === 100) n100++;
+          if(m.exp >= 300 && m.tpl === 21) n21++;
+        });
+        document.getElementById('bp-state').textContent =
+          '100EXP ' + n100 + ' 個　tpl21 ' + n21 + ' 個　共 ' + ms.length + ' 槽';
+        document.getElementById('bp-state').style.color = '';
+        if(!ms.length){
+          box.innerHTML = '<div class="hint">目前沒有任務（冷卻中）</div>';
+          return;
+        }
+        box.innerHTML = ms.map(function(m){
+          var color = m.ok ? 'var(--ok)' : (m.exp === 50 ? '#f0a33a' : '#8b95a3');
+          var bg = m.ok ? 'rgba(34,197,94,.10)' : 'rgba(255,255,255,.03)';
+          return '<div style="padding:8px 11px;margin-bottom:6px;border-radius:9px;' +
+                 'background:' + bg + ';border:1px solid rgba(255,255,255,.07);' +
+                 'font-size:12px;display:flex;justify-content:space-between;align-items:center">' +
+                 '<span><b style="color:' + color + '">' + (m.ok ? '●' : '○') + '</b> ' +
+                 (m.desc || ('tpl' + m.tpl)) + '　' +
+                 '<span style="color:var(--muted)">' + (m.progress||0) + '/' + (m.max||0) + '</span></span>' +
+                 '<span style="color:var(--muted);font-size:10.5px">' + String(m.id).slice(0,10) + '</span>' +
+                 '</div>';
+        }).join('');
+      })
+      .catch(function(){ box.textContent = ''; });
+  }
+  bpRender();
+  setInterval(bpRender, 15000);
 
   document.getElementById('gochapters').addEventListener('click', function(){
     var stages = [];
