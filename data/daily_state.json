@@ -1,0 +1,355 @@
+{
+  "last": {
+    "ts": "2026-12-10 10:32:46",
+    "steps": [
+      {
+        "name": "签到",
+        "ok": true,
+        "respond": 1,
+        "info": {
+          "diamond": "186",
+          "coin": "25143807",
+          "stamina": null,
+          "lastCheckin": null
+        }
+      }
+    ],
+    "uid": "1036152774",
+    "relogin": {
+      "ok": true,
+      "msg": ""
+    },
+    "cost": 1.74
+  },
+  "history": [
+    {
+      "ts": "2026-12-10 10:21:43",
+      "steps": [],
+      "error": "name '__file__' is not defined",
+      "cost": 0.28
+    },
+    {
+      "ts": "2026-12-10 10:21:50",
+      "steps": [],
+      "error": "账号缺字段: ['cookie']",
+      "cost": 0.27
+    },
+    {
+      "ts": "2026-12-10 10:22:03",
+      "steps": [
+        {
+          "name": "签到",
+          "ok": false,
+          "respond": null,
+          "info": {}
+        },
+        {
+          "name": "基地列表",
+          "ok": false,
+          "respond": null,
+          "info": {}
+        },
+        {
+          "name": "基地领取",
+          "ok": false,
+          "respond": null,
+          "info": {}
+        }
+      ],
+      "uid": "1036152774",
+      "cost": 1.87
+    },
+    {
+      "ts": "2026-12-10 10:22:22",
+      "steps": [
+        {
+          "name": "签到",
+          "ok": false,
+          "respond": 0,
+          "info": {}
+        },
+        {
+          "name": "基地列表",
+          "ok": false,
+          "respond": 0,
+          "info": {}
+        },
+        {
+          "name": "基地领取",
+          "ok": false,
+          "respond": 0,
+          "info": {}
+        }
+      ],
+      "uid": "1036152774",
+      "cost": 1.43
+    },
+    {
+      "ts": "2026-12-10 10:25:18",
+      "steps": [
+        {
+          "name": "签到",
+          "ok": true,
+          "respond": 1,
+          "info": {
+            "diamond": "1196",
+            "coin": "14156523766",
+            "stamina": null,
+            "lastCheckin": null
+          }
+        },
+        {
+          "name": "基地列表",
+          "ok": true,
+          "respond": 1,
+          "info": {
+            "loungeLevel": 1,
+            "giftPending": null,
+            "updated": [
+              "secretBaseRecord",
+              "secretBaseFurnishingRecord",
+              "secretBaseFriendGiftRecord"
+            ]
+          }
+        },
+        {
+          "name": "基地领取",
+          "ok": true,
+          "respond": 1,
+          "info": {
+            "secretBaseFriendGift": 0,
+            "newNormalReward": 0,
+            "updated": [
+              "user",
+              "secretBaseFriendGiftRecord"
+            ]
+          }
+        }
+      ],
+      "uid": "1016738187",
+      "relogin": {
+        "ok": true,
+        "msg": ""
+      },
+      "cost": 4.17
+    },
+    {
+      "ts": "2026-12-10 10:25:29",
+      "steps": [
+        {
+          "name": "签到",
+          "ok": true,
+          "respond": 1,
+          "info": {
+            "diamond": "1196",
+            "coin": "14156523766",
+            "stamina": null,
+            "lastCheckin": null
+          }
+        },
+        {
+          "name": "基地列表",
+          "ok": true,
+          "respond": 1,
+          "info": {
+            "loungeLevel": 1,
+            "giftPending": null,
+            "updated": [
+              "secretBaseRecord",
+              "secretBaseFurnishingRecord",
+              "secretBaseFriendGiftRecord"
+            ]
+          }
+        },
+        {
+          "name": "基地领取",
+          "ok": true,
+          "respond": 1,
+          "info": {
+            "secretBaseFriendGift": 0,
+            "newNormalReward": 0,
+            "updated": [
+              "user",
+              "secretBaseFriendGiftRecord"
+            ]
+          }
+        }
+      ],
+      "uid": "1016738187",
+      "relogin": {
+        "ok": true,
+        "msg": ""
+      },
+      "cost": 3.92
+    },
+    {
+      "ts": "2026-12-10 10:26:33",
+      "steps": [
+        {
+          "name": "签到",
+          "ok": true,
+          "respond": 1,
+          "info": {
+            "diamond": "1196",
+            "coin": "14156523766",
+            "stamina": null,
+            "lastCheckin": null
+          }
+        },
+        {
+          "name": "基地列表",
+          "ok": true,
+          "respond": 1,
+          "info": {
+            "loungeLevel": 1,
+            "giftPending": null,
+            "updated": [
+              "secretBaseRecord",
+              "secretBaseFurnishingRecord",
+              "secretBaseFriendGiftRecord"
+            ]
+          }
+        },
+        {
+          "name": "基地领取",
+          "ok": true,
+          "respond": 1,
+          "info": {
+            "secretBaseFriendGift": 0,
+            "newNormalReward": 0,
+            "updated": [
+              "user",
+              "secretBaseFriendGiftRecord"
+            ]
+          }
+        }
+      ],
+      "uid": "1016738187",
+      "relogin": {
+        "ok": true,
+        "msg": ""
+      },
+      "cost": 4.43
+    },
+    {
+      "ts": "2026-12-10 10:32:11",
+      "steps": [
+        {
+          "name": "签到",
+          "ok": true,
+          "respond": 1,
+          "info": {
+            "diamond": 186,
+            "coin": "25143807",
+            "stamina": null,
+            "lastCheckin": null
+          }
+        },
+        {
+          "name": "基地列表",
+          "ok": true,
+          "respond": 1,
+          "info": {
+            "loungeLevel": 1,
+            "giftPending": null,
+            "updated": [
+              "secretBaseRecord",
+              "secretBaseFurnishingRecord",
+              "secretBaseFriendGiftRecord"
+            ]
+          }
+        },
+        {
+          "name": "基地领取",
+          "ok": true,
+          "respond": 1,
+          "info": {
+            "secretBaseFriendGift": 0,
+            "newNormalReward": null,
+            "updated": [
+              "user",
+              "secretBaseFriendGiftRecord"
+            ]
+          }
+        }
+      ],
+      "uid": "1036152774",
+      "relogin": {
+        "ok": true,
+        "msg": ""
+      },
+      "cost": 4.64
+    },
+    {
+      "ts": "2026-12-10 10:32:43",
+      "steps": [
+        {
+          "name": "签到",
+          "ok": true,
+          "respond": 1,
+          "info": {
+            "diamond": "186",
+            "coin": "25143807",
+            "stamina": null,
+            "lastCheckin": null
+          }
+        },
+        {
+          "name": "基地列表",
+          "ok": true,
+          "respond": 1,
+          "info": {
+            "loungeLevel": 1,
+            "giftPending": null,
+            "updated": [
+              "secretBaseRecord",
+              "secretBaseFurnishingRecord",
+              "secretBaseFriendGiftRecord"
+            ]
+          }
+        },
+        {
+          "name": "基地领取",
+          "ok": true,
+          "respond": 1,
+          "info": {
+            "secretBaseFriendGift": 0,
+            "newNormalReward": null,
+            "updated": [
+              "user",
+              "secretBaseFriendGiftRecord"
+            ]
+          }
+        }
+      ],
+      "uid": "1036152774",
+      "relogin": {
+        "ok": true,
+        "msg": ""
+      },
+      "cost": 2.56
+    },
+    {
+      "ts": "2026-12-10 10:32:46",
+      "steps": [
+        {
+          "name": "签到",
+          "ok": true,
+          "respond": 1,
+          "info": {
+            "diamond": "186",
+            "coin": "25143807",
+            "stamina": null,
+            "lastCheckin": null
+          }
+        }
+      ],
+      "uid": "1036152774",
+      "relogin": {
+        "ok": true,
+        "msg": ""
+      },
+      "cost": 1.74
+    }
+  ]
+}
