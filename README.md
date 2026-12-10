@@ -3,6 +3,56 @@
 
 手機打開 `https://你的帳號.github.io/這個倉庫名/` 就能看帳號、開新號。
 
+## 每日領取（簽到 + 基地禮物）
+
+**GitHub Actions 每 30 分钟自动跑一次，不用开电脑。**
+
+| 動作 | 接口 |
+|---|---|
+| 每日簽到 | `POST /api/user/dailyCheckin` |
+| 基地列表 | `POST /api/v2/secretBase/list` |
+| 基地好友禮物 | `POST /api/v2/secretBase/lounge/friend/collectGift` |
+
+### 手動觸發
+
+```
+Actions → 每日領取 → Run workflow
+```
+
+**參數：**
+
+| 參數 | 說明 | 預設 |
+|---|---|---|
+| `uid` | 用哪個帳號（留空=最新一個） | 空 |
+| `rounds` | 跑幾輪 | `1` |
+| `interval` | 每輪間隔分鐘 | `0` |
+| `checkin` | 簽到 yes/no | `yes` |
+| `gift` | 基地禮物 yes/no | `yes` |
+
+### 命令列
+
+```bash
+python3 cli.py daily                          # 最新帳號，跑一輪
+python3 cli.py daily 1016738187               # 指定帳號
+python3 cli.py daily "" 3 15                  # 3 輪，每輪間隔 15 分鐘
+python3 cli.py daily "" 1 0 yes no            # 只簽到，不領基地
+python3 cli.py daily "" 1 0 no yes            # 只領基地，不簽到
+```
+
+### 三個坑
+
+1. **必須先 `relogin()`** —— 不然伺服器回 `You have signed in another device.`
+2. **`lastRequestPath` 要成鏈** —— `v2/user/login` → `v2/secretBase/list` → `collectGift`
+3. **`SYS_INFO` 第 4 段 = `deviceKey`** —— 兩處不一致會被踢
+
+### 時間表
+
+| 項目 | 建議 |
+|---|---|
+| 簽到 | 一天一次（伺服器冪等，多跑無害） |
+| 基地禮物 | 30 分鐘（好友送禮冷卻約 15 分鐘） |
+
+
 ## 一次性設定
 
 1. **Settings → Pages** → Source 選 `Deploy from a branch` → Branch 選 `main` / `/ (root)` → Save

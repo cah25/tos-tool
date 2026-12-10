@@ -33,6 +33,12 @@
   python3 cli.py bp goal [uid] [want100] [want21]         戰鬥通行證：刷到「N個100EXP + M個tpl21」達標
   python3 cli.py bp done [uid]                            戰鬥通行證：一鍵完成（回傳 10 波戰鬥資料）
   python3 cli.py bp auto [uid] [want100] [want21] [cycles]  戰鬥通行證：刷→完成→等冷卻 全自動
+  python3 cli.py daily [uid] [rounds] [interval] [checkin] [gift]
+                                                          每日簽到 + 召喚師基地好友禮物
+                                                            rounds   跑幾輪（預設 1）
+                                                            interval 每輪間隔分鐘（預設 0）
+                                                            checkin  yes/no（預設 yes）
+                                                            gift     yes/no（預設 yes）
 
 環境變數:
   GUILD_ID        目標公會 ID（也接受 tos_config.json 的 values.GUILD_ID）
@@ -532,6 +538,55 @@ def cmd_delete(uid=None, only_failed=False):
     return 0
 
 
+def cmd_daily(uid=None, rounds=1, interval=0, checkin=True, gift=True):
+    """每日簽到 + 召喚師基地好友禮物。"""
+    import importlib
+    import tos_daily as D
+
+    # 選帳號：指定 uid 就裝它，否則用 accounts 裡最新一個
+    accs = load_accounts()
+    if uid:
+        acc = next((a for a in accs if str(a.get("uid")) == str(uid)), None)
+        if not acc:
+            print("找不到帳號 %s" % uid)
+            return 1
+    else:
+        if not accs:
+            print("沒有任何帳號")
+            return 1
+        acc = accs[-1]
+
+    ns = import_core()
+    # 必須先續期，否則伺服器回 "You have signed in another device."
+    ns["switch_account"]({
+        "uid": acc["uid"], "session": acc.get("session", ""),
+        "jwt": acc.get("jwt", acc.get("token", "")),
+        "cookie": acc.get("cookie", ""), "deviceKey": acc.get("deviceKey", ""),
+        "uniqueKey": acc.get("uniqueKey", ""),
+        "loginToken": acc.get("loginToken", ""),
+    }, persist=False)
+
+    if interval and rounds > 1:
+        D.loop(int(interval), rounds=int(rounds),
+               do_checkin_flag=checkin, do_gift_flag=gift)
+        return 0
+
+    total_fail = 0
+    for i in range(max(1, int(rounds))):
+        if rounds > 1:
+            print("\n── 第 %d/%d 轮 ──" % (i + 1, rounds))
+        out = D.run_once(ns=ns, acc=acc,
+                         do_checkin_flag=checkin, do_gift_flag=gift)
+        if out.get("error"):
+            total_fail += 1
+        for st in out.get("steps", []):
+            if not st.get("ok"):
+                total_fail += 1
+        if i + 1 < rounds and interval:
+            time.sleep(int(interval) * 60)
+    return 1 if total_fail else 0
+
+
 def cmd_logs(which="farm"):
     """顯示日誌（farm = 刷關進度 / fail = 失敗紀錄）。"""
     if which == "fail":
@@ -756,6 +811,13 @@ def main():
         return cmd_status()
     if cmd == "import":
         return cmd_import(sys.argv[2] if len(sys.argv) > 2 else "")
+    if cmd == "daily":
+        uid = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2].strip() not in ("", "-") else None
+        rounds = int(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3].strip().isdigit() else 1
+        interval = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4].strip().isdigit() else 0
+        checkin = (sys.argv[5].strip().lower() in ("yes", "1", "true")) if len(sys.argv) > 5 else True
+        gift = (sys.argv[6].strip().lower() in ("yes", "1", "true")) if len(sys.argv) > 6 else True
+        return cmd_daily(uid, rounds, interval, checkin, gift)
     if cmd == "farm":
         rounds = int(sys.argv[2]) if len(sys.argv) > 2 else 100
         uid = sys.argv[3] if len(sys.argv) > 3 else None
