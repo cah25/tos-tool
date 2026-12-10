@@ -1,25 +1,32 @@
 {
   "last": {
-    "ts": "2026-12-10 10:32:46",
+    "ts": "2026-12-10 17:57:30",
     "steps": [
       {
         "name": "签到",
-        "ok": true,
-        "respond": 1,
-        "info": {
-          "diamond": "186",
-          "coin": "25143807",
-          "stamina": null,
-          "lastCheckin": null
-        }
+        "ok": false,
+        "respond": 3,
+        "info": {}
+      },
+      {
+        "name": "基地列表",
+        "ok": false,
+        "respond": 3,
+        "info": {}
+      },
+      {
+        "name": "基地领取",
+        "ok": false,
+        "respond": 3,
+        "info": {}
       }
     ],
     "uid": "1036152774",
     "relogin": {
-      "ok": true,
-      "msg": ""
+      "ok": false,
+      "msg": "New Version is available"
     },
-    "cost": 1.74
+    "cost": 2.2
   },
   "history": [
     {
@@ -350,6 +357,35 @@
         "msg": ""
       },
       "cost": 1.74
+    },
+    {
+      "ts": "2026-12-10 17:57:30",
+      "steps": [
+        {
+          "name": "签到",
+          "ok": false,
+          "respond": 3,
+          "info": {}
+        },
+        {
+          "name": "基地列表",
+          "ok": false,
+          "respond": 3,
+          "info": {}
+        },
+        {
+          "name": "基地领取",
+          "ok": false,
+          "respond": 3,
+          "info": {}
+        }
+      ],
+      "uid": "1036152774",
+      "relogin": {
+        "ok": false,
+        "msg": "New Version is available"
+      },
+      "cost": 2.2
     }
   ]
 }
