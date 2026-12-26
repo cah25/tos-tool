@@ -4,12 +4,12 @@
   "coin": 2935233,
   "exp": 54450,
   "floorId": "7640",
-  "lastRun": 1798263586,
+  "lastRun": 1798289461,
   "startedAt": 0,
-  "startedRun": 1798263586,
+  "startedRun": 1798289461,
   "thisRun": 0,
   "thisRunTarget": 400,
-  "updatedAt": 1798264276,
+  "updatedAt": 1798290073,
   "lastLog": [
     "[啟動] UID 1036152774，目標 400 輪，回體=diamond"
   ],
@@ -20,5 +20,5 @@
   "diamond": 197,
   "coinNow": 28004526,
   "stamina": 121,
-  "finishedAt": 1798264276
+  "finishedAt": 1798290073
 }
