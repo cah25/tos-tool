@@ -1,6 +1,6 @@
 {
   "last": {
-    "ts": "2026-12-30 07:07:43",
+    "ts": "2026-12-30 15:30:17",
     "steps": [
       {
         "name": "签到",
@@ -26,7 +26,7 @@
       "ok": false,
       "msg": "New Version is available"
     },
-    "cost": 2.22
+    "cost": 1.96
   },
   "history": [
     {
@@ -2300,6 +2300,35 @@
         "msg": "New Version is available"
       },
       "cost": 2.22
+    },
+    {
+      "ts": "2026-12-30 15:30:17",
+      "steps": [
+        {
+          "name": "签到",
+          "ok": false,
+          "respond": 3,
+          "info": {}
+        },
+        {
+          "name": "基地列表",
+          "ok": false,
+          "respond": 3,
+          "info": {}
+        },
+        {
+          "name": "基地领取",
+          "ok": false,
+          "respond": 3,
+          "info": {}
+        }
+      ],
+      "uid": "1036152774",
+      "relogin": {
+        "ok": false,
+        "msg": "New Version is available"
+      },
+      "cost": 1.96
     }
   ]
 }
